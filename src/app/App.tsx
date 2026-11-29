@@ -4,11 +4,11 @@ import { LoadingScreen, StatusPanel } from '../components/StatusPanel'
 import { appConfig } from '../lib/config'
 import { ConfigErrorScreen } from './ConfigErrorScreen'
 import { ClosedRoute } from './routes/ClosedRoute'
-import { DiveRoute } from './routes/DiveRoute'
 import { HomeRoute } from './routes/HomeRoute'
-import { loadLeaderboardRoute, loadResultsRoute } from './routes/lazyRoutes'
+import { loadDiveRoute, loadLeaderboardRoute, loadResultsRoute } from './routes/lazyRoutes'
 
-// Played after the dive (results) or on the host's screen (leaderboard): load on demand.
+// Load gameplay and secondary boards when the player needs them.
+const DiveRoute = lazy(() => loadDiveRoute().then((m) => ({ default: m.DiveRoute })))
 const ResultsRoute = lazy(() => loadResultsRoute().then((m) => ({ default: m.ResultsRoute })))
 const LeaderboardRoute = lazy(() => loadLeaderboardRoute().then((m) => ({ default: m.LeaderboardRoute })))
 

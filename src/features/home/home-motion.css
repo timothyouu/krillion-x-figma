@@ -1,0 +1,135 @@
+/* Home-only motion: FigPal handoff ghost, sticker tray, high-five keepsake. Owned by src/features/home. */
+
+/* ---------- FigPal handoff ---------- */
+
+.home-handoff-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 45;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.home-handoff-ghost img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+.home-handoff-ghost__shadow {
+  position: absolute;
+  left: 18%;
+  bottom: -4%;
+  z-index: -1;
+  width: 64%;
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(32 38 52 / 0.32), transparent);
+  opacity: 0;
+}
+
+/* ---------- Sticker tray ---------- */
+
+.home-sticker {
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.home-sticker img {
+  animation: home-stamp-press 240ms linear backwards;
+}
+
+/* Like stamp-press in index.css, a touch smaller: held at 1.3x, contact at 0.94x with a flush shadow. */
+@keyframes home-stamp-press {
+  0% {
+    scale: 1.3;
+    filter: drop-shadow(0 8px 8px rgb(32 38 52 / 0.22));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+  }
+  46% {
+    scale: 0.94;
+    filter: drop-shadow(0 1px 1px rgb(32 38 52 / 0.22));
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  100% {
+    scale: 1;
+    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.12));
+  }
+}
+
+/* No browser panning from a tray stamp, so a pen drag is not cancelled into a scroll. */
+.home-tray-stamp {
+  touch-action: none;
+  user-select: none;
+}
+
+.home-tray-stamp[aria-pressed='true'] {
+  background: var(--color-select-ice);
+  outline: 1px solid var(--color-select);
+  outline-offset: -1px;
+}
+
+.home-sticker-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.home-sticker-ghost__art {
+  transition: transform 120ms cubic-bezier(0.22, 0.8, 0.3, 1), filter 120ms ease-out;
+  filter: drop-shadow(0 1px 1px rgb(32 38 52 / 0.18));
+}
+
+.home-sticker-ghost__art[data-lifted] {
+  transform: rotate(-8deg) scale(1.1);
+  filter: drop-shadow(0 10px 10px rgb(32 38 52 / 0.24));
+}
+
+/* ---------- High-five keepsake ---------- */
+
+.home-keepsake {
+  position: absolute;
+  z-index: 30;
+  translate: -50% -50%;
+  pointer-events: none;
+  animation: home-keepsake-fade 2900ms linear forwards;
+}
+
+/* Pinned for about 2.6 s, then a short fade. */
+@keyframes home-keepsake-fade {
+  0%,
+  89% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes home-keepsake-still {
+  0% { opacity: 0; }
+  6%,
+  89% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes home-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* index.css strips every animation in reduced motion; these keep a stationary fade so a placed
+   stamp and the keepsake still register, with no scale or movement. */
+@media (prefers-reduced-motion: reduce) {
+  .home-sticker img {
+    animation: home-fade-in 150ms ease-out !important;
+  }
+
+  .home-keepsake {
+    animation: home-keepsake-still 2900ms linear forwards !important;
+  }
+}

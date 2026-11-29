@@ -1,0 +1,80 @@
+/* Shared overlays driven by the Web Animations API (src/lib/motion). Lead-owned. */
+
+.fly-selection {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.fly-selection > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.fly-selection__edge {
+  background: var(--color-select);
+}
+
+.fly-selection__edge--h {
+  width: 1px;
+  height: 2px;
+}
+
+.fly-selection__edge--v {
+  width: 2px;
+  height: 1px;
+}
+
+.fly-selection__handle {
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--color-select);
+  background: var(--color-paper);
+}
+
+.cursor-errand {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 35;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.cursor-errand__pose {
+  position: relative;
+  transform-origin: 2px 2px;
+}
+
+.cursor-errand__pose svg {
+  display: block;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.18));
+}
+
+.cursor-errand__name {
+  position: absolute;
+  top: 15px;
+  left: 12px;
+  width: max-content;
+  border-radius: 4px;
+  background: var(--cursor-color);
+  padding: 3px 5px;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.18;
+}
+
+/* A roaming cursor that is out on an errand is drawn by the errand overlay instead. */
+.canvas-cursors__cursor[data-on-errand] {
+  visibility: hidden !important;
+}

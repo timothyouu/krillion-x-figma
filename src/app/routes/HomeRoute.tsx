@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { BoardLink } from '../../components/BoardLink'
 import { CanvasCursors } from '../../components/CanvasCursors'
 import { CanvasPlayerCursor } from '../../components/CanvasPlayerCursor'
 import { FigButton } from '../../components/FigButton'
@@ -11,11 +12,16 @@ import { Stamp } from '../../components/Stamp'
 import { LoadingScreen } from '../../components/StatusPanel'
 import { ensureSession, getMyProgress, joinGame } from '../../lib/api'
 import { describeError, toApiError, type ApiErrorCode } from '../../lib/errors'
+import { HighFiveKeepsakeStar, useHighFiveKeepsake } from '../../features/home/HighFiveKeepsake'
+import { StickerLayer, StickerTray } from '../../features/home/StickerTray'
+import { HANDOFF_ART_CLASS, useFigPalHandoff } from '../../features/home/useFigPalHandoff'
+import { useStickerBoard } from '../../features/home/useStickerBoard'
 import { DEFAULT_FIGPAL, getFigPal } from '../../lib/figpals'
 import { DISPLAY_NAME_MAX, cleanDisplayName } from '../../lib/names'
 import { loadDraft, saveDraft } from '../../lib/playerDraft'
 import { gameSlug } from '../../lib/supabase'
 import type { GameInfo, PlayerSummary } from '../../lib/types'
+import { preloadDiveRoute } from './lazyRoutes'
 
 type Boot = { status: 'loading' } | { status: 'ready'; game: GameInfo | null; player: PlayerSummary | null }
 
@@ -30,6 +36,11 @@ export function HomeRoute() {
   const returnPickerFocus = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiErrorCode | 'name_required' | null>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const { beforeClose, beforeSelect } = useFigPalHandoff({ stageRef, figpal, pickerOpen })
+  const stickers = useStickerBoard(mainRef, pickerOpen)
+  const keepsake = useHighFiveKeepsake({ enabled: !pickerOpen && boot.status === 'ready', mainRef, stageRef })
 
   useEffect(() => {
     let cancelled = false
@@ -38,12 +49,8 @@ export function HomeRoute() {
         await ensureSession()
         const { data } = await getMyProgress(gameSlug())
         if (cancelled) return
-        if (data.player?.finished) {
-          navigate('/results', { replace: true })
-          return
-        }
-        if (data.game.status !== 'open') {
-          navigate('/closed', { replace: true })
+        if (data.game.status === 'open' && data.player && !data.player.finished) {
+          navigate('/dive', { replace: true })
           return
         }
         if (data.player) {
@@ -62,7 +69,15 @@ export function HomeRoute() {
     }
   }, [navigate])
 
-  const closePicker = useCallback(() => setPickerOpen(false), [])
+  const closePicker = useCallback(() => {
+    beforeClose()
+    setPickerOpen(false)
+  }, [beforeClose])
+
+  const selectFigpal = useCallback((slug: string) => {
+    beforeSelect(slug)
+    setFigpal(slug)
+  }, [beforeSelect])
 
   useEffect(() => {
     if (pickerOpen || !returnPickerFocus.current) return
@@ -72,12 +87,14 @@ export function HomeRoute() {
 
   const begin = async (event: FormEvent) => {
     event.preventDefault()
+    if (boot.status !== 'ready' || boot.player?.finished || (boot.game && boot.game.status !== 'open')) return
     const displayName = cleanDisplayName(name)
     if (!displayName) {
       setError('name_required')
       return
     }
     setBusy(true)
+    preloadDiveRoute()
     setError(null)
     saveDraft({ name: displayName, figpal })
     try {
@@ -94,26 +111,36 @@ export function HomeRoute() {
 
   if (boot.status === 'loading') return <LoadingScreen label="opening the board" />
 
-  const resuming = Boolean(boot.player && boot.player.rounds_resolved > 0)
+  const finished = boot.player?.finished === true
+  const closed = boot.game !== null && boot.game.status !== 'open'
+  const canJoin = !finished && !closed
   const roundCount = boot.game?.round_count ?? 5
   const seconds = boot.game?.prompt_seconds ?? 25
   const errorCopy =
     error === 'name_required' ? 'Type a name first. It shows on the leaderboard.' : error ? describeError(error).body : null
 
   return (
-    <main className="relative mx-auto min-h-[var(--app-safe-height)] w-full max-w-[1280px] overflow-hidden px-4 sm:px-8">
+    <main ref={mainRef} className="relative mx-auto min-h-[var(--app-safe-height)] w-full max-w-[1280px] overflow-hidden px-4 sm:px-8">
       <HomeStickers pickerOpen={pickerOpen} />
+      <StickerLayer stickers={stickers.stickers} hidden={pickerOpen} />
+      <HighFiveKeepsakeStar keepsake={keepsake} />
+      {!pickerOpen ? (
+        <nav data-stamp-avoid="" aria-label="Board navigation" className="absolute right-4 top-2 z-20 flex sm:right-8 sm:top-4">
+          <BoardLink to="/leaderboard" live>Leaderboard</BoardLink>
+        </nav>
+      ) : null}
       {!pickerOpen ? <CanvasPlayerCursor nickname={name} /> : null}
       {!pickerOpen ? <CanvasCursors scene="home" layout="margins" /> : null}
 
       <div
-        className={`relative z-10 mx-auto flex min-h-[var(--app-safe-height)] w-full flex-col items-center py-10 xl:py-0 ${
+        className={`relative z-10 mx-auto flex min-h-[var(--app-safe-height)] w-full flex-col items-center pb-10 pt-16 xl:py-0 ${
           pickerOpen ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_583px] xl:items-center xl:gap-10' : ''
         }`}
       >
         <div className={`w-full flex-col items-center ${pickerOpen ? 'hidden xl:order-1 xl:flex' : 'flex'}`}>
           {/* title block (108:10077) */}
           <header
+            data-stamp-avoid=""
             className={`flex w-full max-w-[476px] flex-col items-center gap-3 text-center leading-[normal] xl:pt-[118px] ${pickerOpen ? 'xl:hidden' : ''}`}
           >
             <p className="text-[28px] tracking-[-0.025em] sm:text-[40px]">Figma for Edu</p>
@@ -123,70 +150,87 @@ export function HomeRoute() {
             </p>
           </header>
 
-          <form onSubmit={begin} className={`flex w-full flex-col items-center ${pickerOpen ? 'xl:pt-[260px]' : ''}`} noValidate>
-            <div className="relative mt-5 w-full sm:mt-14 xl:mt-[62px]">
-              <FigPalStage
-                slug={figpal}
-                bob={pickerOpen}
-                avatar={pickerOpen ? undefined : (
-                  <button
-                    type="button"
-                    ref={pickerTrigger}
-                    onClick={() => {
-                      returnPickerFocus.current = true
-                      setPickerOpen(true)
-                    }}
-                    aria-label={`Change FigPal (now ${getFigPal(figpal).name})`}
-                    aria-expanded={pickerOpen}
-                    className="group relative flex cursor-pointer flex-col items-center rounded-[12px] outline-offset-4 focus-visible:outline-2 focus-visible:outline-select"
-                  >
-                    <FigPalAvatar slug={figpal} width={144} className="transition-transform duration-150 group-hover:-translate-y-1" decorative />
-                    <span className="relative flex min-h-9 items-center gap-1.5 rounded-tag border border-[#cecece] bg-paper px-2.5 text-[14px] font-medium whitespace-nowrap text-ink-soft group-hover:border-select group-hover:text-ink">
-                      Change FigPal
-                      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-                        <path d="m2 4 3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </span>
-                  </button>
-                )}
-              />
-              {!pickerOpen ? <CanvasCursors scene="home" layout="compact" /> : null}
-            </div>
-
-            <div className="mt-2 flex w-full max-w-[420px] flex-col items-center gap-4 sm:mt-0 sm:gap-6">
-              <SelectionFrame className="w-full max-w-[340px]">
-                <label htmlFor="display-name" className="sr-only">
-                  Your name
-                </label>
-                <input
-                  id="display-name"
-                  name="display-name"
-                  type="text"
-                  autoComplete="nickname"
-                  maxLength={DISPLAY_NAME_MAX}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="YOUR NAME"
-                  aria-invalid={error === 'name_required'}
-                  aria-describedby={errorCopy ? 'home-error' : undefined}
-                  className="h-[51px] w-full bg-paper px-5 text-center font-mono text-[20px] outline-none placeholder:text-ink-soft"
+          {canJoin ? (
+            <form onSubmit={begin} className={`flex w-full flex-col items-center ${pickerOpen ? 'xl:pt-[260px]' : ''}`} noValidate>
+              <div ref={stageRef} className="relative mt-5 w-full sm:mt-14 xl:mt-[62px]">
+                <FigPalStage
+                  slug={figpal}
+                  bob={pickerOpen}
+                  avatar={pickerOpen ? <FigPalAvatar slug={figpal} width={144} className={HANDOFF_ART_CLASS} decorative /> : (
+                    <button
+                      type="button"
+                      ref={pickerTrigger}
+                      data-stamp-avoid=""
+                      onClick={() => {
+                        returnPickerFocus.current = true
+                        setPickerOpen(true)
+                      }}
+                      aria-label={`Change FigPal (now ${getFigPal(figpal).name})`}
+                      aria-expanded={pickerOpen}
+                      className="group relative flex cursor-pointer flex-col items-center rounded-[12px] outline-offset-4 focus-visible:outline-2 focus-visible:outline-select"
+                    >
+                      <FigPalAvatar slug={figpal} width={144} className={`${HANDOFF_ART_CLASS} transition-transform duration-150 group-hover:-translate-y-1`} decorative />
+                      <span className="relative flex min-h-9 items-center gap-1.5 rounded-tag border border-[#cecece] bg-paper px-2.5 text-[14px] font-medium whitespace-nowrap text-ink-soft group-hover:border-select group-hover:text-ink">
+                        Change FigPal
+                        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+                          <path d="m2 4 3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </span>
+                    </button>
+                  )}
                 />
-              </SelectionFrame>
+                {!pickerOpen ? <CanvasCursors scene="home" layout="compact" /> : null}
+              </div>
 
-              <FigButton type="submit" icon="down" disabled={busy}>
-                {busy ? 'Panning' : resuming ? 'Keep panning' : 'Start panning'}
-              </FigButton>
+              <div className="mt-2 flex w-full max-w-[420px] flex-col items-center gap-4 sm:mt-0 sm:gap-6">
+                <SelectionFrame className="w-full max-w-[340px]">
+                  <label htmlFor="display-name" className="sr-only">
+                    Your name
+                  </label>
+                  <input
+                    id="display-name"
+                    data-stamp-avoid=""
+                    name="display-name"
+                    type="text"
+                    autoComplete="nickname"
+                    maxLength={DISPLAY_NAME_MAX}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="YOUR NAME"
+                    aria-invalid={error === 'name_required'}
+                    aria-describedby={errorCopy ? 'home-error' : undefined}
+                    className="h-[51px] w-full bg-paper px-5 text-center font-mono text-[20px] outline-none placeholder:text-ink-soft"
+                  />
+                </SelectionFrame>
 
-              <p id="home-error" role="alert" className="min-h-6 max-w-[420px] text-center text-[15px] text-[#c2410c]">
-                {errorCopy}
+                <FigButton type="submit" icon="down" disabled={busy} data-stamp-avoid="">
+                  {busy ? 'Panning' : 'Start panning'}
+                </FigButton>
+
+                <p id="home-error" data-stamp-avoid="" role="alert" className="min-h-6 max-w-[420px] text-center text-[15px] text-[#c2410c]">
+                  {errorCopy}
+                </p>
+                {!pickerOpen ? <StickerTray board={stickers} /> : null}
+              </div>
+            </form>
+          ) : (
+            <div className="mt-5 flex w-full flex-col items-center gap-3 text-center sm:mt-14 xl:mt-[62px]">
+              <div ref={stageRef}>
+                <FigPalStage slug={figpal} avatar={<FigPalAvatar slug={figpal} width={144} className={HANDOFF_ART_CLASS} decorative />} />
+              </div>
+              <p className="px-2 text-[17px] text-ink-soft">
+                {finished ? 'You’ve finished this board.' : 'This board is not open.'}
               </p>
+              {finished ? <BoardLink to="/results">Your results</BoardLink> : (
+                <BoardLink to="/closed">Board status</BoardLink>
+              )}
             </div>
-          </form>
+          )}
         </div>
 
         {pickerOpen ? (
           <div className="w-full max-w-[583px] xl:order-2">
-            <FigPalPicker selected={figpal} onSelect={setFigpal} onClose={closePicker} />
+            <FigPalPicker selected={figpal} onSelect={selectFigpal} onClose={closePicker} />
           </div>
         ) : null}
       </div>
@@ -195,7 +239,7 @@ export function HomeRoute() {
 }
 
 /** Oscar's scattered stickers. Decorative; desktop and tablet only. */
-function HomeStickers({ pickerOpen }: { pickerOpen: boolean }) {
+const HomeStickers = memo(function HomeStickers({ pickerOpen }: { pickerOpen: boolean }) {
   if (pickerOpen) {
     return (
       <div aria-hidden className="pointer-events-none absolute inset-0 hidden xl:block">
@@ -218,4 +262,4 @@ function HomeStickers({ pickerOpen }: { pickerOpen: boolean }) {
       <Stamp hoverable kind="dot" size={74} rotate={0} className="absolute right-[1%] top-[176px] xl:left-[1080px] xl:right-auto xl:top-[160px]" />
     </div>
   )
-}
+})

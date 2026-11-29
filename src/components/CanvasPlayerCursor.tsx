@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { announceHighFive } from '../lib/motion/events'
 import { cleanDisplayName } from '../lib/names'
 import { HighFiveHand } from './HighFiveHand'
 
@@ -54,12 +55,15 @@ interface Impact {
 function nearbyPartner({ x, y }: Point, radius = PARTNER_RADIUS): Partner | undefined {
   let nearest: Partner | undefined
   for (const element of document.querySelectorAll<HTMLElement>('.canvas-cursors__cursor')) {
+    // Errand cursors are represented by an overlay. Skip their geometry entirely.
+    if (element.hasAttribute('data-on-errand')) continue
     const rect = element.getBoundingClientRect()
     if (!rect.width) continue
     const tip = { x: rect.left + 2, y: rect.top + 2 }
     const distance = Math.hypot(x - tip.x, y - tip.y)
     if (distance > radius || distance >= (nearest?.distance ?? Infinity)) continue
-    if (Number(getComputedStyle(element).opacity) < 0.55) continue
+    const style = getComputedStyle(element)
+    if (Number(style.opacity) < 0.55 || style.visibility === 'hidden') continue
     nearest = { element, ...tip, distance }
   }
   return nearest
@@ -78,7 +82,7 @@ function prefersReducedMotion(): boolean {
 }
 
 /** Pointer decoration only. The browser still handles the underlying input and clicks. */
-export function CanvasPlayerCursor({ nickname }: { nickname: string }) {
+export const CanvasPlayerCursor = memo(function CanvasPlayerCursor({ nickname }: { nickname: string }) {
   const pointerRef = useRef<HTMLDivElement>(null)
   const [impact, setImpact] = useState<Impact | null>(null)
 
@@ -88,6 +92,8 @@ export function CanvasPlayerCursor({ nickname }: { nickname: string }) {
     const root = document.documentElement
     const timers = new Set<number>()
     let frame = 0
+    let drawnX: number | undefined
+    let drawnY: number | undefined
     let readyTimer = 0
     let settleTimer = 0
     let event: PointerEvent | null = null
@@ -194,9 +200,11 @@ export function CanvasPlayerCursor({ nickname }: { nickname: string }) {
       partner.element.setAttribute('data-high-five', '')
       pointer?.setAttribute('data-slapping', '')
       const id = ++impactId
+      const center = { x: (player.x + partner.x) / 2, y: (player.y + partner.y) / 2 }
+      announceHighFive({ partner: partner.element, at: center })
       setImpact({
         id,
-        center: { x: (player.x + partner.x) / 2, y: (player.y + partner.y) / 2 },
+        center,
         front: { from: player, angle: playerAngle, facesRight: playerOnLeft },
         back: { from: { x: partner.x, y: partner.y }, angle: partnerAngle, color: partner.element.style.color, facesRight: !playerOnLeft },
       })
@@ -272,9 +280,13 @@ export function CanvasPlayerCursor({ nickname }: { nickname: string }) {
         if (pointer.hasAttribute('data-ready')) answerWithHand({ x, y }, now)
       }
 
-      pointer.style.transform = `translate3d(${x}px, ${y}px, 0)`
+      if (drawnX !== x || drawnY !== y) {
+        pointer.style.transform = `translate3d(${x}px, ${y}px, 0)`
+        drawnX = x
+        drawnY = y
+      }
       pointer.toggleAttribute('data-flip', x > window.innerWidth - 190)
-      pointer.setAttribute('data-visible', '')
+      pointer.toggleAttribute('data-visible', true)
 
       const mode = pointer.hasAttribute('data-ready') ? 'hand' : 'arrow'
       if (root.getAttribute('data-figillion-pointer') !== mode) root.setAttribute('data-figillion-pointer', mode)
@@ -376,7 +388,7 @@ export function CanvasPlayerCursor({ nickname }: { nickname: string }) {
       {impact ? <HighFiveImpact key={impact.id} impact={impact} /> : null}
     </>
   )
-}
+})
 
 const BURST_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315]
 const STARS = [

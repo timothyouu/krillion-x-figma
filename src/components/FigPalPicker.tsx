@@ -66,6 +66,7 @@ export function FigPalPicker({ selected, onSelect, onClose }: FigPalPickerProps)
                   ref={isSelected ? selectedRef : undefined}
                   type="button"
                   role="radio"
+                  data-figpal-tile={figpal.slug}
                   aria-checked={isSelected}
                   tabIndex={isSelected ? 0 : -1}
                   onKeyDown={(event) => moveSelection(event, index)}
@@ -74,7 +75,8 @@ export function FigPalPicker({ selected, onSelect, onClose }: FigPalPickerProps)
                   className="group relative flex h-[103.68px] scroll-my-3 cursor-pointer flex-col items-center p-[5px] outline-none focus-visible:outline-2 focus-visible:outline-select"
                 >
                   <SelectionFrame visible={isSelected} handles={isSelected} className="group-hover:[&>div]:border-select">
-                    <div className="flex h-[93.68px] w-[77.4px] items-center justify-center pb-[5px]">
+                    {/* data-figpal-frame: where the Home handoff lifts this FigPal and its selection from. */}
+                    <div data-figpal-frame="" className="flex h-[93.68px] w-[77.4px] items-center justify-center pb-[5px]">
                       <FigPalAvatar slug={figpal.slug} width={73} decorative />
                     </div>
                   </SelectionFrame>

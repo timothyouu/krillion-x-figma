@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { BoardLink } from '../../components/BoardLink'
 import { ErrorScreen } from '../../components/ErrorScreen'
 import { LoadingScreen, StatusPanel } from '../../components/StatusPanel'
 import { ensureSession, getMyProgress } from '../../lib/api'
@@ -61,9 +62,13 @@ export function ClosedRoute() {
         stamp="star"
         figpal="rock"
         actions={
-          <button type="button" className={linkClass} onClick={() => setNonce((n) => n + 1)}>
-            Check again
-          </button>
+          <>
+            <button type="button" className={linkClass} onClick={() => setNonce((n) => n + 1)}>
+              Check again
+            </button>
+            <BoardLink to="/">Home</BoardLink>
+            <BoardLink to="/leaderboard" live>Leaderboard</BoardLink>
+          </>
         }
       />
     )
@@ -81,9 +86,10 @@ export function ClosedRoute() {
       stamp="thumbs-down"
       figpal="rock"
       actions={
-        <Link to="/leaderboard" className={linkClass}>
-          See the leaderboard
-        </Link>
+        <>
+          <BoardLink to="/">Home</BoardLink>
+          <BoardLink to="/leaderboard">Leaderboard</BoardLink>
+        </>
       }
     />
   )
