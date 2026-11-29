@@ -9,75 +9,88 @@ export type Loadable<T> =
   | { status: 'ready'; data: T }
   | { status: 'error'; code: ApiErrorCode }
 
-/** A read fetched ahead of time. Used once; failures fall back to a normal load. */
-interface Primed<T> {
-  data: T | null
+interface PendingRead<T> {
+  promise: Promise<T>
+  startedAsPreload: boolean
+  keepForFirstMount: boolean
 }
 
-function useRpc<T>(load: () => Promise<T>, primed?: Primed<T>): { state: Loadable<T>; reload: () => void } {
+interface ResultsRead<T> {
+  load: (slug: string) => Promise<T>
+  pending: PendingRead<T> | null
+  primed: T | null
+}
+
+const resultsRead: ResultsRead<ResultsResponse> = { load: getResults, pending: null, primed: null }
+const catchRead: ResultsRead<CatchResponse> = { load: getCatch, pending: null, primed: null }
+
+function read<T>(resource: ResultsRead<T>, preload = false): PendingRead<T> {
+  if (resource.pending) return resource.pending
+  const slug = gameSlug()
+  const pending: PendingRead<T> = {
+    promise: Promise.resolve().then(ensureSession).then(() => resource.load(slug)),
+    startedAsPreload: preload,
+    keepForFirstMount: preload,
+  }
+  resource.pending = pending
+  void pending.promise.then(
+    (data) => {
+      resource.pending = null
+      if (pending.keepForFirstMount) resource.primed = data
+    },
+    () => { resource.pending = null },
+  )
+  return pending
+}
+
+function useRpc<T>(resource: ResultsRead<T>): { state: Loadable<T>; reload: () => void } {
   const [state, setState] = useState<Loadable<T>>(() =>
-    primed?.data != null ? { status: 'ready', data: primed.data } : { status: 'loading' },
+    resource.primed !== null ? { status: 'ready', data: resource.primed } : { status: 'loading' },
   )
   const [nonce, setNonce] = useState(0)
 
   useEffect(() => {
-    // A primed first render already has its data: use it once. Later reloads always fetch.
     if (nonce === 0 && state.status === 'ready') {
-      if (primed) primed.data = null
+      if (resource.primed === state.data) resource.primed = null
       return
     }
+
     let cancelled = false
-    setState({ status: 'loading' })
-    ;(async () => {
-      try {
-        await ensureSession()
-        const data = await load()
-        if (!cancelled) setState({ status: 'ready', data })
-      } catch (err) {
-        if (!cancelled) setState({ status: 'error', code: toApiError(err).code })
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-    // `load` closes over nothing that changes; `nonce` is the reload trigger. The initial
-    // `state` only decides whether the first run can skip its fetch.
-  }, [nonce])
+    setState((previous) => previous.status === 'loading' ? previous : { status: 'loading' })
+    const pending = read(resource)
+    pending.keepForFirstMount = false
+    const request = pending.startedAsPreload
+      ? pending.promise.catch((err: unknown) => {
+        if (cancelled) throw err
+        return read(resource).promise
+      })
+      : pending.promise
+    void request.then(
+      (data) => { if (!cancelled) setState({ status: 'ready', data }) },
+      (err: unknown) => { if (!cancelled) setState({ status: 'error', code: toApiError(err).code }) },
+    )
+
+    return () => { cancelled = true }
+    // The initial state selects the one-shot preload. Only an explicit reload changes the request.
+  }, [nonce, resource])
 
   const reload = useCallback(() => setNonce((n) => n + 1), [])
   return { state, reload }
 }
 
-const primedResults: Primed<ResultsResponse> = { data: null }
-const primedCatch: Primed<CatchResponse> = { data: null }
-let priming = false
-
 /**
- * Fetch results and the Catch while the last reveal is on screen, so Surface can show the results
- * page without a loading frame. Reads only: the server already finished the dive.
+ * Fetch results and the Catch while the last reveal is on screen. The server has already finished
+ * the dive. Results joins pending reads if the player surfaces before they are ready.
  */
 export function primeResults(): void {
-  if (priming) return
-  priming = true
-  const slug = gameSlug()
-  void (async () => {
-    try {
-      await ensureSession()
-      const [results, theCatch] = await Promise.allSettled([getResults(slug), getCatch(slug)])
-      if (results.status === 'fulfilled') primedResults.data = results.value
-      if (theCatch.status === 'fulfilled') primedCatch.data = theCatch.value
-    } catch {
-      // Fall back to the normal load on /results.
-    } finally {
-      priming = false
-    }
-  })()
+  if (resultsRead.primed === null) read(resultsRead, true)
+  if (catchRead.primed === null) read(catchRead, true)
 }
 
 export function useResults() {
-  return useRpc<ResultsResponse>(() => getResults(gameSlug()), primedResults)
+  return useRpc(resultsRead)
 }
 
 export function useCatch() {
-  return useRpc<CatchResponse>(() => getCatch(gameSlug()), primedCatch)
+  return useRpc(catchRead)
 }

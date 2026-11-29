@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { BoardLink } from '../../components/BoardLink'
 import { CatchList } from '../../components/CatchList'
 import { DiveCanvas } from '../../components/DiveCanvas'
 import { DiveLog } from '../../components/DiveLog'
@@ -12,9 +13,14 @@ import { Stamp } from '../../components/Stamp'
 import { LoadingScreen } from '../../components/StatusPanel'
 import { SURFACE_MS } from '../../features/dive/diveMotion'
 import { buildShareText, percentileLine } from '../../features/results/resultsFormat'
+import { toRoundEntry } from '../../features/results/roundEntry'
 import { useCatch, useResults } from '../../features/results/useResults'
 import { formatDepth, rankTitle } from '../../lib/tiers'
 import type { ResultsResponse } from '../../lib/types'
+import { RoundEntryPanel, ZoomFitBoard } from '../../components/ZoomFitBoard'
+
+const ENTRY_PANEL_ID = 'zoom-entry-panel'
+const LOG_ENTRY_ID = 'pan-log-entry'
 
 function Card({ tag, children, className = '' }: { tag: string; children: ReactNode; className?: string }) {
   return (
@@ -48,26 +54,36 @@ export function ResultsRoute() {
 function ResultsView({ data, surfacing }: { data: ResultsResponse; surfacing: boolean }) {
   const { player } = data
   const bearing = rankTitle(player.score)
+  const entries = useMemo(() => data.rounds.map(toRoundEntry), [data.rounds])
+  const [selectedRound, setSelectedRound] = useState<number | null>(null)
+  // Where the open entry was opened. From the Pan log it opens inline there, so the page never
+  // jumps up to the board; the board still zooms to the same frame in sync.
+  const [openedFrom, setOpenedFrom] = useState<'board' | 'log'>('board')
+  const selectFromBoard = useCallback((round: number | null) => {
+    setOpenedFrom('board')
+    setSelectedRound(round)
+  }, [])
+  const openFromLog = (round: number) => {
+    setOpenedFrom('log')
+    setSelectedRound(selectedRound === round ? null : round)
+  }
+  const logEntry = openedFrom === 'log' ? entries.find((entry) => entry.round === selectedRound) ?? null : null
 
   return (
     <>
       {surfacing ? <DiveCanvas depthM={player.depth_m} round={data.rounds.length} duration={SURFACE_MS} surfacing /> : null}
       <main className="results-surface relative z-10 mx-auto flex w-full max-w-[1120px] flex-col gap-8 px-4 py-8 sm:px-8 sm:py-12">
-        <header className="flex items-center justify-between gap-4">
-          <Link to="/" className="inline-flex min-h-11 items-center font-mono text-[22px] tracking-[0.02em] sm:text-[28px]">
-            FIGILLION
-          </Link>
-          <Link
-            to="/leaderboard"
-            className="inline-flex min-h-11 items-center gap-2 rounded-tag border border-line bg-paper px-3 py-2 text-[15px] font-medium hover:border-select"
-          >
-            <span className="size-2 rounded-full bg-select animate-live" aria-hidden />
-            Live leaderboard
-          </Link>
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1 className="font-mono text-[22px] tracking-[0.02em] sm:text-[28px]">FIGILLION</h1>
+          <nav aria-label="Board navigation" className="flex flex-wrap items-center gap-2">
+            <BoardLink to="/">Home</BoardLink>
+            <BoardLink to="/leaderboard" live>Leaderboard</BoardLink>
+          </nav>
         </header>
 
+        {/* DOM order puts the score first on phones and for screen readers; lg swaps the board left. */}
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-          <Card tag="Zoomed out">
+          <Card tag="Zoomed out" className="lg:col-start-2 lg:row-start-1">
             <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
@@ -105,6 +121,19 @@ function ResultsView({ data, surfacing }: { data: ResultsResponse; surfacing: bo
             </div>
           </Card>
 
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+            <Card tag="Zoom to fit" className="h-full">
+              <ZoomFitBoard
+                entries={entries}
+                selectedRound={selectedRound}
+                onSelectRound={selectFromBoard}
+                surfacing={surfacing}
+                panelId={ENTRY_PANEL_ID}
+                showSelectedEntry={openedFrom === 'board'}
+              />
+            </Card>
+          </div>
+
           <Card tag="Everyone’s pan">
             <div className="flex h-full flex-col justify-between gap-4">
               <p className="text-[17px] text-ink-soft">
@@ -113,11 +142,15 @@ function ResultsView({ data, surfacing }: { data: ResultsResponse; surfacing: bo
               <ScoreCurve histogram={data.histogram} score={player.score} maxScore={data.max_score} />
             </div>
           </Card>
-        </div>
 
-        <Card tag="Pan log">
-          <DiveLog rounds={data.rounds} />
-        </Card>
+          <Card tag="Pan log">
+            <DiveLog rounds={data.rounds} selectedRound={selectedRound} onSelect={openFromLog} controlsId={LOG_ENTRY_ID} />
+            {/* The live region for entries opened here; the board's own panel stays put meanwhile. */}
+            <div id={LOG_ENTRY_ID} role="region" aria-label="Selected pan log entry" aria-live="polite" className={logEntry ? 'mt-5' : ''}>
+              {logEntry ? <RoundEntryPanel key={logEntry.round} entry={logEntry} /> : null}
+            </div>
+          </Card>
+        </div>
 
         <CatchSection data={data} />
       </main>
@@ -147,7 +180,7 @@ function CopyResultButton({ data }: { data: ResultsResponse }) {
   )
 }
 
-function CatchSection({ data }: { data: ResultsResponse }) {
+const CatchSection = memo(function CatchSection({ data }: { data: ResultsResponse }) {
   const { state, reload } = useCatch()
   return (
     <Card tag="The Board">
@@ -164,4 +197,4 @@ function CatchSection({ data }: { data: ResultsResponse }) {
       {state.status === 'ready' ? <CatchList rounds={state.data.rounds} results={data.rounds} /> : null}
     </Card>
   )
-}
+})

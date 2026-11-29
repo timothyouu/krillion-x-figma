@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 import { bucketIndexFor } from '../features/results/resultsFormat'
 import type { HistogramBucket } from '../lib/types'
 
@@ -11,7 +11,7 @@ interface ScoreCurveProps {
 const HEIGHT = 168
 
 /** Everyone's finished scores in 20 buckets, your bucket in Figma blue under a YOU cursor. */
-export function ScoreCurve({ histogram, score, maxScore }: ScoreCurveProps) {
+export const ScoreCurve = memo(function ScoreCurve({ histogram, score, maxScore }: ScoreCurveProps) {
   const peak = Math.max(1, ...histogram.map((b) => b.count))
   const yours = bucketIndexFor(histogram, score)
   const youLeftPct = histogram.length > 0 ? ((yours + 0.5) / histogram.length) * 100 : 0
@@ -50,4 +50,4 @@ export function ScoreCurve({ histogram, score, maxScore }: ScoreCurveProps) {
       </figcaption>
     </figure>
   )
-}
+})
