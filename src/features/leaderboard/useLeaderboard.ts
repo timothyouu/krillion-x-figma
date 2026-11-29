@@ -1,28 +1,32 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getLeaderboard } from '../../lib/api'
-import { getSupabase, gameSlug } from '../../lib/supabase'
+import { gameSlug } from '../../lib/supabase'
 import { toApiError, type ApiErrorCode } from '../../lib/errors'
-import type { LeaderboardResponse } from '../../lib/types'
+import { reconcileBoard, type LeaderboardBoard } from './reconcileBoard'
 
 export const LEADERBOARD_POLL_MS = 3000
 /** Hidden tabs keep polling, just slower: a screen-shared board can report "hidden" while still on screen. */
 export const LEADERBOARD_HIDDEN_POLL_MS = 15000
 
 export interface LeaderboardState {
-  data: LeaderboardResponse | null
+  data: LeaderboardBoard | null
   error: ApiErrorCode | null
-  /** Local time of the last successful poll. */
-  updatedAt: number | null
 }
 
 /** Polls get_leaderboard every 3 s (no Realtime, see specs.md 10); every 15 s while the tab is hidden. */
 export function useLeaderboard(limit = 25): LeaderboardState {
-  const [state, setState] = useState<LeaderboardState>({ data: null, error: null, updatedAt: null })
+  const [state, setState] = useState<LeaderboardState>({ data: null, error: null })
+  const last = useRef(state)
 
   useEffect(() => {
     let cancelled = false
     let timer: number | undefined
     let inFlight = false
+
+    const publish = (next: LeaderboardState) => {
+      last.current = next
+      setState(next)
+    }
 
     const nextDelay = () =>
       document.visibilityState === 'hidden' ? LEADERBOARD_HIDDEN_POLL_MS : LEADERBOARD_POLL_MS
@@ -33,12 +37,18 @@ export function useLeaderboard(limit = 25): LeaderboardState {
       inFlight = true
       timer = undefined
       try {
-        // Signed-in players also get their own rank ("me"); anon visitors still see the board.
-        await getSupabase()?.auth.getSession()
-        const data = await getLeaderboard(gameSlug(), limit)
-        if (!cancelled) setState({ data, error: null, updatedAt: Date.now() })
+        // Supabase attaches the current session to the RPC when a player is signed in.
+        const response = await getLeaderboard(gameSlug(), limit)
+        if (!cancelled) {
+          const previous = last.current
+          const data = reconcileBoard(previous.data, response)
+          if (data !== previous.data || previous.error !== null) publish({ data, error: null })
+        }
       } catch (err) {
-        if (!cancelled) setState((prev) => ({ ...prev, error: toApiError(err).code }))
+        if (!cancelled) {
+          const error = toApiError(err).code
+          if (last.current.error !== error) publish({ data: last.current.data, error })
+        }
       } finally {
         inFlight = false
       }
