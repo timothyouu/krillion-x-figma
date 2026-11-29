@@ -51,7 +51,7 @@ I played a full Unlimited dive on krillion.io in Chrome and read the official ho
 3. **One scored answer per prompt.** Rejected answers show the "no echo" message and can be retried until time runs out. The first accepted answer locks the prompt.
 4. **Reveal** after each prompt (accepted or timed out), then **Descend** for the next one, or **Surface** after prompt 5.
 5. **One dive per player.** No replays.
-6. **Results** right after finishing, including the Catch (all accepted answers) for every prompt.
+6. **Results** right after finishing. The Catch (all accepted answers) opens after the board closes and all answer windows end.
 7. **Live leaderboard** on its own page for the host to screen-share; finished players can open it too.
 
 ### 3.1 Tiers and scoring
@@ -110,7 +110,7 @@ Each step shows what the client calls and where the data comes from or goes. "RP
  8 Reveal card (tier animation) → Descend → back to 5 (rounds 2-5)
  9 After round 5 → Surface → get_results() ──────────────────▶ players.finished_at set
      ◀── { score, depth, rank, percentile, histogram, per-round answers }
-10 Catch: get_catch() (only allowed when finished) ─────────▶ accepted_answers (all rounds)
+10 Catch: get_catch() (after scoring ends)    ─────────▶ accepted_answers (all rounds)
 11 Leaderboard page: get_leaderboard() polled every 3 s ────▶ leaderboard view
  └───────────────────────────────────────────────────┘        └──────────────────────────────────┘
 ```
@@ -118,7 +118,8 @@ Each step shows what the client calls and where the data comes from or goes. "RP
 Rules the server enforces (the client only displays):
 - `start_prompt` only serves rounds in order and is idempotent: calling it again returns the original deadline, so refreshing doesn't reset the clock.
 - The server only accepts answers from `clock_starts_at` up to but excluding `deadline`. The round may time out once that same deadline is reached.
-- `get_catch` returns nothing until `players.finished_at` is set.
+- `get_catch` requires a finished player, a closed board, and no unresolved round with time left to answer.
+- Closing the game never strands a player. No new round starts after `closes_at`, but a round already inside its answer window can still be answered. After that the dive finishes, with 0 points for every round the player didn't reach. `get_my_progress`, `submit_answer` and `finish_prompt` apply this, and `private.finalize_game` sweeps up players whose tab is gone.
 
 ## 5. Where everything is stored
 
@@ -128,7 +129,7 @@ Rules the server enforces (the client only displays):
 | Ankita's working draft of prompts + answers | **Private Google Sheet** shared only with the team | Team only | Ankita | The public repo, Slack channels with Campus Leaders, the frontend |
 | CSV landing rows during an import | Supabase `public.import_prompts` / `public.import_answers` (locked, emptied by `publish_import`) | Chris only (dashboard) | Chris (CSV import) | — |
 | Live prompts and themes | Supabase `private.prompts` | **No client read.** Served one at a time by `start_prompt` | `publish_import` | Frontend code, `public/`, JSON files in the repo |
-| Accepted answers, aliases, tiers, fun facts | Supabase `private.accepted_answers` | **No client read.** Used inside `submit_answer`; returned by `get_catch` only after the player finishes | `publish_import` | Same as above |
+| Accepted answers, aliases, tiers, fun facts | Supabase `private.accepted_answers` | **No client read.** Used inside `submit_answer`; returned by `get_catch` after the player finishes and scoring ends for the board | `publish_import` | Same as above |
 | Tier names, points, description lines | Supabase `public.tiers` (public read), mirrored as constants in `src/lib/tiers.ts` | Anyone | Migration | — |
 | Game window (open/close times) | Supabase `public.games` | Anyone (public read) | Chris | — |
 | Player name, FigPal, score, finish time | Supabase `private.players` | Name, FigPal and score via `get_leaderboard` | `join_game`, scoring RPCs | — |
@@ -143,9 +144,9 @@ Rules the server enforces (the client only displays):
 
 - The frontend never has the questions or answers in its code, so **View Source, Inspect, and the Network tab show nothing** until the server hands over one prompt's text when its clock starts.
 - Prompts, answers and player data live in a **`private` schema that the Supabase API doesn't expose at all**, with every privilege revoked from `anon`/`authenticated`. A curious player calling the REST API directly with the anon key gets an error, not data.
-- Only `security definer` RPCs read those tables, and they return exactly one prompt (`start_prompt`), one verdict (`submit_answer`), or the full Catch after the player has finished (`get_catch`).
+- Only `security definer` RPCs read those tables, and they return exactly one prompt (`start_prompt`), one verdict (`submit_answer`), or the full Catch after the player has finished and scoring ends for the board (`get_catch`).
 - Real content is **gitignored** (`supabase/seed/*.json` except `*.example.json`). The repo is public, so a committed answer file would be readable by anyone, even after deletion from history.
-- Accepted risk: a player who finishes early can see the Catch and share answers with people still playing. You chose to show it right after finishing, like Krillion.
+- Players who finish early can see their own results right away. The server holds the full answer key until nobody can still score.
 
 ### 5.2 Getting Ankita's content into Supabase
 
@@ -303,14 +304,14 @@ private.attempts         id, player_round_id, raw_answer, normalized, matched_an
 |---|---|---|
 | `get_my_progress(game_slug)` | game status, joined?, current round, score, depth, finished? | Works before joining. |
 | `join_game(game_slug, display_name, figpal_slug)` | player | Game open; one player row per anon user. |
-| `start_prompt(game_slug, round)` | round, theme, text, `deadline` | Previous round resolved. The first call reveals the prompt and starts the 25 s clock. Later calls keep the stored deadline. |
+| `start_prompt(game_slug, round)` | round, theme, text, `deadline` | Previous round resolved. The first call reveals the prompt and starts the 25 s clock. Later calls keep the stored deadline. After the game closes, only a round still in progress can be resumed (`game_not_open` otherwise). |
 | `submit_answer(game_slug, round, answer)` | `accepted`, and if accepted: tier, points, canonical answer, total score, depth | During the server’s scoring window for an unresolved round. Matching per 3.2. |
-| `finish_prompt(game_slug, round)` | same shape with 0 points | At or after the deadline with no accepted answer. Sets `finished_at` after round 5. |
+| `finish_prompt(game_slug, round)` | same shape with 0 points | At or after the deadline with no accepted answer. Sets `finished_at` after round 5, or right away once the game has closed. |
 | `get_results(game_slug)` | score, depth, rank, total players, percentile, score histogram (20 buckets), per-round answer/tier/points | Only when finished. |
-| `get_catch(game_slug)` | every round's accepted answers with points, figlion first with fun fact | Only when finished. |
+| `get_catch(game_slug)` | every round's accepted answers with points, figlion first with fun fact | Only when the player is finished, the board is closed, and no answer window remains. |
 | `get_leaderboard(game_slug, limit 25)` | ranked rows, counts (total, finished, diving), and `me` (your rank) when signed in | Public. Max 100 rows. |
 
-Content import (SQL Editor only, not callable from the app): `private.publish_import(game_slug, p_force default false)`. Error messages the app must handle are listed in [supabase-setup.md](supabase-setup.md) section 9.
+SQL Editor only, not callable from the app: `private.publish_import(game_slug, p_force default false)` for the content import, and `private.finalize_game(game_slug)` to finish every remaining dive after a game closes. Error messages the app must handle are listed in [supabase-setup.md](supabase-setup.md) section 9.
 
 ## 10. Sizing for 220 players
 
@@ -323,7 +324,7 @@ Content import (SQL Editor only, not callable from the app): `private.publish_im
 ## 11. Testing and launch checks
 
 - **Unit (Vitest):** dive state machine, timer from deadline, depth/score formatting, rank-title bands.
-- **SQL tests:** matching (exact, alias, modifier keys, 1-edit typo accepted, transposition rejected), deadline enforcement, one scored answer per round, `get_catch` blocked before finishing, anon cannot select `prompts`/`accepted_answers` via REST.
+- **SQL tests:** matching (exact, alias, modifier keys, 1-edit typo accepted, transposition rejected), deadline enforcement, one scored answer per round, `get_catch` blocked before finishing and while anyone can still score, anon cannot select `prompts`/`accepted_answers` via REST.
 - **Content check:** per prompt, answer count, at least one figlion, no duplicate normalized answers or aliases across answers.
 - **Leak check:** in the production build, search the JS bundle and the Network tab for a known answer string; it must not appear before finishing.
 - **Manual:** full dive on desktop Chrome, Safari and an iPad; refresh mid-prompt; timeout path; two browsers with the leaderboard open.

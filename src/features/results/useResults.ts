@@ -56,7 +56,9 @@ function useRpc<T>(resource: ResultsRead<T>): { state: Loadable<T>; reload: () =
     }
 
     let cancelled = false
-    setState((previous) => previous.status === 'loading' ? previous : { status: 'loading' })
+    setState((previous) => previous.status === 'loading' ||
+      (previous.status === 'error' && previous.code === 'catch_locked') ? previous : { status: 'loading' },
+    )
     const pending = read(resource)
     pending.keepForFirstMount = false
     const request = pending.startedAsPreload
@@ -92,5 +94,13 @@ export function useResults() {
 }
 
 export function useCatch() {
-  return useRpc(catchRead)
+  const { state, reload } = useRpc(catchRead)
+
+  useEffect(() => {
+    if (state.status !== 'error' || state.code !== 'catch_locked') return
+    const timer = window.setTimeout(reload, 10_000)
+    return () => window.clearTimeout(timer)
+  }, [state, reload])
+
+  return { state, reload }
 }

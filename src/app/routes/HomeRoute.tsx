@@ -49,7 +49,7 @@ export function HomeRoute() {
         await ensureSession()
         const { data } = await getMyProgress(gameSlug())
         if (cancelled) return
-        if (data.game.status === 'open' && data.player && !data.player.finished) {
+        if (data.player && !data.player.finished && (data.active_round || data.game.status === 'open')) {
           navigate('/dive', { replace: true })
           return
         }

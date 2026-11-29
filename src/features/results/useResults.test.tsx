@@ -87,6 +87,25 @@ describe('Results request budget', () => {
     expect(getCatch).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps results visible and checks again when the Catch is locked', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(getCatch).mockRejectedValueOnce(new ApiError('catch_locked'))
+      const hook = renderHook(useRecap, { wrapper })
+
+      await act(async () => {})
+      expect(hook.result.current.results.state.status).toBe('ready')
+      expect(hook.result.current.catch.state).toEqual({ status: 'error', code: 'catch_locked' })
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+      expect(hook.result.current.catch.state).toEqual({ status: 'ready', data: catchData })
+      expect(getCatch).toHaveBeenCalledTimes(2)
+      expect(getResults).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('falls back to one fresh request after a pending preload fails during navigation', async () => {
     const preload = deferred<ResultsResponse>()
     vi.mocked(getResults).mockReturnValueOnce(preload.promise)

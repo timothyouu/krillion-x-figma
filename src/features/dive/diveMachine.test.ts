@@ -125,6 +125,20 @@ describe('diveReducer: loading and resume', () => {
     expect(s.phase).toBe('finishing')
   })
 
+  it('resumes a live round on refresh after the game closes with its original deadline', () => {
+    const active = { round: 2, theme: 'T', text: 'PROMPT_PLACEHOLDER', clock_starts_at: iso(T0 - 5000), deadline: iso(T0 + 20_000) }
+    const s = run(initialDiveState, {
+      type: 'progress_loaded',
+      progress: progress({ game: game('closed'), player: player({ rounds_resolved: 1 }), active_round: active }),
+      offsetMs: 0,
+      nowMs: T0,
+      autoStart: false,
+    })
+    expect(s.phase).toBe('answering')
+    expect(s.round).toBe(2)
+    expect(s.prompt?.deadlineMs).toBe(T0 + 20_000)
+  })
+
   it('routes finished, unjoined and closed players away', () => {
     const load = (p: ProgressResponse) =>
       diveReducer(initialDiveState, { type: 'progress_loaded', progress: p, offsetMs: 0, nowMs: T0, autoStart: false }).phase
@@ -242,6 +256,16 @@ describe('diveReducer: descend and surface', () => {
   it('after the last round, descend (Surface) finishes the dive', () => {
     const s = run({ ...initialDiveState, phase: 'reveal', round: 5 }, { type: 'descend' })
     expect(s.phase).toBe('finished')
+  })
+
+  it('surfaces after an early round when the server has finished the dive', () => {
+    const started = { ...initialDiveState, phase: 'checking' as const, round: 2 }
+    const s = run(started, {
+      type: 'resolved',
+      result: resolved(2, { player: player({ score: 60, depth_m: 600, finished: true, rounds_resolved: 5 }) }),
+    })
+    expect(s.phase).toBe('reveal')
+    expect(run(s, { type: 'descend' }).phase).toBe('finished')
   })
 
   it('failures go to error and retry resyncs', () => {

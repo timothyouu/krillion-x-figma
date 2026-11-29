@@ -72,7 +72,7 @@ export function useDive(autoStart: boolean): DiveControls {
         if (cancelled) return
         const code = toApiError(err).code
         // Out of sync with the server (double tab, stale state): resync instead of failing.
-        if (code === 'round_in_progress' || code === 'round_out_of_order') dispatch({ type: 'retry' })
+        if (code === 'game_not_open' || code === 'round_in_progress' || code === 'round_out_of_order') dispatch({ type: 'retry' })
         else dispatch({ type: 'failed', code })
       }
     })()

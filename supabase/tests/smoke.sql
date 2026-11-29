@@ -146,10 +146,8 @@ begin
   assert jsonb_array_length(r -> 'histogram') = 20, 'histogram buckets';
   assert jsonb_array_length(r -> 'rounds') = 5, 'five rounds in results';
 
-  r := public.get_catch('practice');
-  assert r -> 'rounds' -> 0 -> 'answers' -> 0 ->> 'tier' = 'figlion', 'catch lists figlion first';
-  assert r -> 'rounds' -> 0 -> 'answers' -> 0 ->> 'fun_fact' is not null, 'fun fact present';
 end $$;
+select tests.expect_error($$select public.get_catch('practice')$$, 'catch_locked');
 select tests.expect_error($$select public.start_prompt('practice', 6)$$, 'invalid_round');
 reset role;
 
@@ -168,6 +166,19 @@ begin
   assert (r -> 'me' ->> 'rank')::int = 2, 'my rank';
 end $$;
 select tests.expect_error($$select public.get_catch('practice')$$, 'not_finished');
+reset role;
+
+-- Personal results are available during play. The answer key unlocks after close.
+update public.games set closes_at = now() where slug = 'practice';
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+set role authenticated;
+do $$
+declare r jsonb;
+begin
+  r := public.get_catch('practice');
+  assert r -> 'rounds' -> 0 -> 'answers' -> 0 ->> 'tier' = 'figlion', 'catch lists figlion first';
+  assert r -> 'rounds' -> 0 -> 'answers' -> 0 ->> 'fun_fact' is not null, 'fun fact present';
+end $$;
 reset role;
 
 -- ── Import validation ──
