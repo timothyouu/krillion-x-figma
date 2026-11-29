@@ -66,7 +66,7 @@ export function DiveRoute() {
   const answerArea = useRef<HTMLDivElement>(null)
   const [outgoing, setOutgoing] = useState<{ state: DiveState; pose: NonNullable<ReturnType<typeof capturePanPose>> } | null>(null)
   const { state, countdownLeft, submit, start, descend, retry } = useDive(readAutoStart(location.state))
-  const lastReveal = state.phase === 'reveal' && state.round >= state.roundCount
+  const lastReveal = state.phase === 'reveal' && (state.reveal?.finished || state.round >= state.roundCount)
   const noEchoByErrand = useNoEchoErrand(answerArea, noEchoId(state), state.round + state.attempt)
 
   useLayoutEffect(() => {
@@ -118,7 +118,7 @@ export function DiveRoute() {
   }
 
   function advance(event: MouseEvent<HTMLButtonElement>) {
-    surfaced.current = state.round === state.roundCount
+    surfaced.current = lastReveal
     // The last round surfaces to /results, which has its own motion.
     if (!surfaced.current) panOutgoingFrame(event.currentTarget)
     descend()
@@ -224,7 +224,7 @@ interface DiveBodyProps {
 function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit, start, descend }: DiveBodyProps) {
   const live = state.phase === 'countdown' || state.phase === 'answering' || state.phase === 'checking'
   const clock = useCountdown(state.prompt, live)
-  const lastRound = state.round >= state.roundCount
+  const lastRound = state.reveal?.finished || state.round >= state.roundCount
 
   if (state.phase === 'reveal' && state.reveal) {
     return (

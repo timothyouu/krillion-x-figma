@@ -186,7 +186,12 @@ const CatchSection = memo(function CatchSection({ data }: { data: ResultsRespons
     <Card tag="The Board">
       <p className="mb-4 text-[17px] text-ink-soft">Every answer on the board, deepest first.</p>
       {state.status === 'loading' ? <p className="font-mono text-[15px] text-mute">gathering the stickies…</p> : null}
-      {state.status === 'error' ? (
+      {state.status === 'error' && state.code === 'catch_locked' ? (
+        <p role="status" className="text-[16px] text-ink-soft">
+          The Catch opens once the board closes and all answer windows end.
+        </p>
+      ) : null}
+      {state.status === 'error' && state.code !== 'catch_locked' ? (
         <div className="flex items-center gap-4">
           <p className="text-[16px] text-ink-soft">The board did not load.</p>
           <FigButton variant="quiet" onClick={reload}>

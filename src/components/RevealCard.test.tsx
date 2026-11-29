@@ -5,6 +5,7 @@ import { LandingAnnouncement, RevealCard } from './RevealCard'
 import type { RevealData } from '../features/dive/diveMachine'
 
 const landed: RevealData = {
+  finished: false,
   round: 2,
   accepted: true,
   answer: 'ANSWER_PLACEHOLDER',

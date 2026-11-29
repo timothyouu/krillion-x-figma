@@ -22,6 +22,7 @@ export interface DivePrompt {
 }
 
 export interface RevealData {
+  finished: boolean
   round: number
   accepted: boolean
   answer: string | null
@@ -151,7 +152,7 @@ function onProgress(state: DiveState, event: Extract<DiveEvent, { type: 'progres
     prompt: null,
   }
   if (player?.finished) return { ...base, phase: 'finished' }
-  if (game.status !== 'open') return { ...base, phase: 'closed' }
+  if (game.status !== 'open' && !active) return { ...base, phase: 'closed' }
   if (!player) return { ...base, phase: 'needs_join' }
 
   const withPlayer: DiveState = {
@@ -227,6 +228,7 @@ export function diveReducer(state: DiveState, event: DiveEvent): DiveState {
         depthM: r.player.depth_m,
         noEcho: null,
         reveal: {
+          finished: r.player.finished,
           round: r.round,
           accepted: r.accepted,
           answer: r.answer,
@@ -242,7 +244,7 @@ export function diveReducer(state: DiveState, event: DiveEvent): DiveState {
 
     case 'descend': {
       if (state.phase !== 'reveal') return state
-      if (state.round >= state.roundCount) return { ...state, phase: 'finished' }
+      if (state.reveal?.finished || state.round >= state.roundCount) return { ...state, phase: 'finished' }
       const previous: PreviousRound | null = state.reveal
         ? {
             round: state.reveal.round,

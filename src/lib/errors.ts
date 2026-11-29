@@ -16,6 +16,7 @@ export const RPC_ERROR_CODES = [
   'time_not_up',
   'too_many_attempts',
   'not_finished',
+  'catch_locked',
   'prompt_missing',
 ] as const
 

@@ -33,6 +33,7 @@ export function ClosedRoute() {
         const { data } = await getMyProgress(gameSlug())
         if (cancelled) return
         if (data.player?.finished) navigate('/results', { replace: true })
+        else if (data.active_round) navigate('/dive', { replace: true })
         else if (data.game.status === 'open') navigate('/', { replace: true })
         else setLoad({ status: 'ready', game: data.game })
       } catch (err) {
