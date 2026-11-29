@@ -8,7 +8,10 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "preview": "vite preview --host 0.0.0.0 --port 4173"
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test:perf": "node scripts/check-build-performance.mjs",
+    "test:perf:browser": "node scripts/profile-startup.mjs",
+    "test:perf:motion": "node scripts/profile-motion.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",
