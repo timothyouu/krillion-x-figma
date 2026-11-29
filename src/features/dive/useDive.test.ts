@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureSession, finishPrompt, getMyProgress, startPrompt } from '../../lib/api'
+import { ApiError } from '../../lib/errors'
 import type { ProgressResponse } from '../../lib/types'
 import { useDive } from './useDive'
 
@@ -15,6 +16,9 @@ vi.mock('../../lib/supabase', () => ({ gameSlug: () => 'practice' }))
 
 const start = Date.parse('2026-12-08T18:00:00Z')
 const iso = (ms: number) => new Date(ms).toISOString()
+const player: NonNullable<ProgressResponse['player']> = {
+  display_name: 'Ada', figpal_slug: 'figgy', finished: false, score: 0, depth_m: 0, rounds_resolved: 0,
+}
 const progress: ProgressResponse = {
   server_now: iso(start),
   game: {
@@ -22,7 +26,7 @@ const progress: ProgressResponse = {
     closes_at: iso(start + 60_000), max_score: 500, prompt_seconds: 25,
     round_count: 5, countdown_seconds: 3,
   },
-  player: { display_name: 'Ada', figpal_slug: 'figgy', finished: false, score: 0, depth_m: 0, rounds_resolved: 0 },
+  player,
   active_round: {
     round: 1, theme: 'Theme', text: 'Prompt', clock_starts_at: iso(start), deadline: iso(start + 25_000),
   },
@@ -98,6 +102,50 @@ describe('the server deadline scheduler', () => {
     vi.setSystemTime(start + 30_000)
     act(() => window.dispatchEvent(new Event('pageshow')))
 
+    expect(result.current.state.phase).toBe('finishing')
+    expect(finishPrompt).toHaveBeenCalledExactlyOnceWith('practice', 1)
+  })
+})
+
+describe('closing the game during a dive', () => {
+  it('resyncs to results when the board closes during the countdown for a new round', async () => {
+    const betweenRounds: ProgressResponse = { ...progress, active_round: null }
+    vi.mocked(getMyProgress)
+      .mockResolvedValueOnce({ data: betweenRounds, offsetMs: 0 })
+      .mockResolvedValueOnce({
+        offsetMs: 0,
+        data: {
+          ...betweenRounds,
+          game: { ...progress.game, status: 'closed' },
+          player: { ...player, finished: true, rounds_resolved: 5 },
+        },
+      })
+    vi.mocked(startPrompt).mockRejectedValueOnce(new ApiError('game_not_open'))
+
+    const { result } = renderHook(() => useDive(false))
+    await act(async () => {})
+    act(() => result.current.start())
+    await act(async () => vi.advanceTimersByTimeAsync(3000))
+
+    expect(startPrompt).toHaveBeenCalledExactlyOnceWith('practice', 1)
+    expect(getMyProgress).toHaveBeenCalledTimes(2)
+    expect(result.current.state.phase).toBe('finished')
+    expect(result.current.state.error).toBeNull()
+  })
+
+  it('restores a closed board round without requesting a new timer and finishes at the original deadline', async () => {
+    vi.setSystemTime(start + 20_000)
+    vi.mocked(getMyProgress).mockResolvedValueOnce({
+      offsetMs: 0,
+      data: { ...progress, game: { ...progress.game, status: 'closed' } },
+    })
+    const { result } = renderHook(() => useDive(false))
+    await act(async () => {})
+
+    expect(result.current.state.phase).toBe('answering')
+    expect(result.current.state.prompt?.deadlineMs).toBe(start + 25_000)
+    expect(startPrompt).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(5000))
     expect(result.current.state.phase).toBe('finishing')
     expect(finishPrompt).toHaveBeenCalledExactlyOnceWith('practice', 1)
   })

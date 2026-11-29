@@ -246,6 +246,18 @@ docker exec -i supabase_db_figillion psql -X -U postgres -d postgres -v ON_ERROR
 
 On plain Postgres, run [`supabase/tests/local_stubs.sql`](supabase/tests/local_stubs.sql) first. It creates stand-ins for Supabase's `auth` schema and roles. A clean run ends with `ALL SMOKE CHECKS PASSED`.
 
+### Close-game browser test
+
+Use a disposable local Supabase project named `figillion_close_qa` on API port `59321` with anonymous sign-ins enabled. Start it with the migrations above. Seed a separate game from the repo root:
+
+```bash
+sed 's/practice/close-browser/g' supabase/seed.sql | docker exec -i supabase_db_figillion_close_qa psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
+```
+
+Build the frontend with `VITE_GAME_SLUG=close-browser`, `VITE_SUPABASE_URL=http://127.0.0.1:59321`, and the disposable project's local public key in `VITE_SUPABASE_ANON_KEY`. Serve it with `npm run preview -- --port 5973`, then run `node scripts/e2e-game-close.mjs`. The script uses an existing Playwright installation and supports the same `PLAYWRIGHT_MODULE` and `CHROMIUM_EXECUTABLE` overrides as the performance scripts.
+
+The test completes a full dive, closes the fixture while two other players are answering, and checks refresh, scoring, timeout, Catch unlock, and leaderboard order. Start with a fresh fixture for each run.
+
 ## Checklist
 
 - [ ] Project created; DB password in your password manager
