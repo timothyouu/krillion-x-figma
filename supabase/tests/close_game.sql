@@ -8,7 +8,8 @@ insert into auth.users (id) values
   ('c1000000-0000-0000-0000-00000000000a'),  -- A: between rounds when the game closes
   ('c1000000-0000-0000-0000-00000000000b'),  -- B: answering when the game closes
   ('c1000000-0000-0000-0000-00000000000c'),  -- C: clock ran out and the tab is gone
-  ('c1000000-0000-0000-0000-00000000000d');  -- D: joined but never started
+  ('c1000000-0000-0000-0000-00000000000d'),  -- D: joined but never started
+  ('c1000000-0000-0000-0000-00000000000e');  -- E: times out during the grace period
 
 -- The sweep is for closed games only, and players can't call it.
 do $$
@@ -50,6 +51,10 @@ begin
 
   perform set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-00000000000d', true);
   perform public.join_game('practice', 'Close D', 'figgy');
+
+  perform set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-00000000000e', true);
+  perform public.join_game('practice', 'Close E', 'figgy');
+  perform public.start_prompt('practice', 1);
 end $$;
 
 -- C's clock ran out before the close.
@@ -82,7 +87,12 @@ begin
   assert jsonb_array_length(r -> 'rounds') = 5, 'A gets all five rounds in results';
   assert (r -> 'rounds' -> 1 ->> 'timed_out')::boolean and (r -> 'rounds' -> 1 ->> 'points')::int = 0,
     'unplayed rounds score zero';
-  assert jsonb_array_length(public.get_catch('practice') -> 'rounds') = 5, 'A can open the Catch';
+  begin
+    perform public.get_catch('practice');
+    raise exception 'expected catch_locked';
+  exception when raise_exception then
+    assert sqlerrm = 'catch_locked', sqlerrm;
+  end;
 
   -- B: still inside the answer window. The round stays playable until its deadline.
   perform set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-00000000000b', true);
@@ -95,11 +105,37 @@ begin
   assert (r ->> 'accepted')::boolean and (r ->> 'points')::int = 10, 'B can still score the open round';
   assert (r -> 'player' ->> 'finished')::boolean, 'B finishes once that round resolves';
   begin
+    perform public.get_catch('practice');
+    raise exception 'expected catch_locked';
+  exception when raise_exception then
+    assert sqlerrm = 'catch_locked', 'E is still answering';
+  end;
+  begin
     perform public.start_prompt('practice', 2);
     raise exception 'expected game_not_open';
   exception when raise_exception then
     assert sqlerrm = 'game_not_open', sqlerrm;
   end;
+end $$;
+
+-- E's grace window expires without a request from their browser.
+update private.player_rounds pr
+   set clock_starts_at = clock_timestamp() - interval '30 seconds',
+       deadline = clock_timestamp() - interval '1 second'
+  from private.players pl
+ where pl.id = pr.player_id and pl.user_id = 'c1000000-0000-0000-0000-00000000000e';
+
+do $$
+declare r jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-00000000000b', true);
+  assert jsonb_array_length(public.get_catch('practice') -> 'rounds') = 5,
+    'Catch unlocks at the last deadline, even before that round is timed out';
+
+  perform set_config('request.jwt.claim.sub', 'c1000000-0000-0000-0000-00000000000e', true);
+  r := public.finish_prompt('practice', 1);
+  assert (r ->> 'timed_out')::boolean and (r -> 'player' ->> 'finished')::boolean,
+    'E can finish their expired round and go to results';
 end $$;
 
 -- After the close, the sweep finishes everyone whose tab is gone.

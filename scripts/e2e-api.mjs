@@ -123,8 +123,8 @@ async function main() {
   check(results.player.score === expectedScore, 'results score', results.player);
   check(results.rounds.length === 5 && results.histogram.length === 20, 'results shape');
 
-  const caught = await rpc(player, 'get_catch', { p_game_slug: GAME });
-  check(caught.rounds.length === 5 && caught.rounds[0].answers[0].tier === 'figlion', 'catch lists figlion first');
+  // This verifier leaves the practice game open. The SQL close-game test checks release.
+  await expectRpcError(player, 'get_catch', { p_game_slug: GAME }, 'catch_locked');
 
   const lb = await rpc(player, 'get_leaderboard', { p_game_slug: GAME });
   check(lb.rows.some((r) => r.display_name === name) && lb.me && lb.me.finished, 'leaderboard includes me');

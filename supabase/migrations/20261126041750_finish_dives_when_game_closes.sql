@@ -2,15 +2,15 @@
 --
 -- After closes_at no new round starts (as before). A round already inside its answer window
 -- stays playable until its deadline. After that the dive finishes: every round the player did
--- not reach scores 0, so they get results and the Catch and stop counting as "diving".
+-- not reach scores 0. Results are available immediately, and the Catch opens once scoring ends.
 --
 -- Players are finished the next time their app calls get_my_progress, submit_answer or
 -- finish_prompt. About 30 seconds after closing, run this in the SQL Editor to finish everyone
 -- whose tab is gone:
 --   select private.finalize_game('<slug>');
 --
--- Replaces get_my_progress, start_prompt, submit_answer and finish_prompt from
--- 20261125025004_enforce_prompt_answer_window.sql. Changes are marked "Closed game".
+-- Replaces the dive RPCs from 20261125025004_enforce_prompt_answer_window.sql and gates
+-- get_catch until the board is closed and nobody can still score.
 
 -- ───────────────────────── Private helpers ─────────────────────────
 
@@ -170,12 +170,13 @@ begin
   select * into pr from private.player_rounds where player_id = pl.id and round = p_round;
   v_found := found;
 
-  -- Closed game: only a round still in progress can be resumed.
-  if private.game_status(g) <> 'open' and not (v_found and pr.resolved_at is null) then
-    raise exception 'game_not_open';
-  end if;
-
   if not v_found then
+    -- Hold a shared game lock through the insert so Catch release can see every admitted round.
+    select * into g from public.games where id = g.id for share;
+    v_now := clock_timestamp();
+    if v_now < g.opens_at or v_now >= g.closes_at then
+      raise exception 'game_not_open';
+    end if;
     if p_round is null or p_round < 1 or p_round > g.round_count then
       raise exception 'invalid_round';
     end if;
@@ -195,10 +196,19 @@ begin
 
     -- The UI countdown ends before this call. Start the scoring clock as the prompt is issued.
     v_now := clock_timestamp();
+    if v_now >= g.closes_at then
+      raise exception 'game_not_open';
+    end if;
     insert into private.player_rounds (player_id, prompt_id, round, started_at, clock_starts_at, deadline)
     values (pl.id, p.id, p_round, v_now, v_now, v_now + make_interval(secs => g.prompt_seconds))
     returning * into pr;
   else
+    -- After close, only resume a round that can still be answered.
+    v_now := clock_timestamp();
+    if (v_now < g.opens_at or v_now >= g.closes_at) and
+       (pr.resolved_at is not null or pr.deadline <= v_now) then
+      raise exception 'game_not_open';
+    end if;
     select * into p from private.prompts where id = pr.prompt_id;
   end if;
 
@@ -237,6 +247,8 @@ begin
   g  := private.game_by_slug(p_game_slug);
   pl := private.require_player(g.id);
 
+  -- Match finalize_player's lock order.
+  perform 1 from private.players where id = pl.id for update;
   select * into pr from private.player_rounds
    where player_id = pl.id and round = p_round
    for update;
@@ -319,6 +331,8 @@ begin
   g  := private.game_by_slug(p_game_slug);
   pl := private.require_player(g.id);
 
+  -- Match finalize_player's lock order.
+  perform 1 from private.players where id = pl.id for update;
   select * into pr from private.player_rounds
    where player_id = pl.id and round = p_round
    for update;
@@ -338,5 +352,64 @@ begin
   perform private.finalize_player(pl.id);
 
   return private.round_json(pr.id) || jsonb_build_object('player', private.player_json(pl.id));
+end;
+$$;
+
+create or replace function public.get_catch(p_game_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  g  public.games;
+  pl private.players;
+  v  jsonb;
+begin
+  g  := private.game_by_slug(p_game_slug);
+  pl := private.require_player(g.id);
+  if pl.finished_at is null then
+    raise exception 'not_finished';
+  end if;
+
+  if clock_timestamp() < g.closes_at then
+    raise exception 'catch_locked';
+  end if;
+
+  -- Wait for any start that crossed the scheduled close while its insert was in flight.
+  select * into g from public.games where id = g.id for update;
+  if clock_timestamp() < g.closes_at or exists (
+    select 1
+    from private.player_rounds pr
+    join private.players p on p.id = pr.player_id
+    where p.game_id = g.id and pr.resolved_at is null and pr.deadline > clock_timestamp()
+  ) then
+    raise exception 'catch_locked';
+  end if;
+
+  select jsonb_agg(
+           jsonb_build_object(
+             'round', p.round,
+             'theme', p.theme,
+             'prompt', p.text,
+             'answers', (
+               select jsonb_agg(jsonb_build_object(
+                        'answer', a.answer,
+                        'tier', a.tier,
+                        'tier_label', t.label,
+                        'points', t.points,
+                        'fun_fact', a.fun_fact,
+                        'yours', coalesce(a.id = pr.accepted_answer_id, false))
+                      order by t.sort_order desc, a.answer)
+                 from private.accepted_answers a
+                 join public.tiers t on t.key = a.tier
+                where a.prompt_id = p.id))
+           order by p.round)
+    into v
+    from private.prompts p
+    left join private.player_rounds pr on pr.prompt_id = p.id and pr.player_id = pl.id
+   where p.game_id = g.id;
+
+  return jsonb_build_object('rounds', coalesce(v, '[]'::jsonb));
 end;
 $$;

@@ -196,7 +196,7 @@ Nothing in GitHub needs cleaning. The repo only ever holds the generic practice 
   ```sql
   update public.games set closes_at = now() where slug = 'midyear-2026';
   ```
-  No new round starts after this. A player who is mid-round can still answer until that round's 25-second deadline. After that their dive finishes: rounds they didn't reach score 0, and they go to results and the Catch. Players still on the page are finished as soon as their app next checks in.
+  No new round starts after this. A player who is mid-round can still answer until that round's 25-second deadline. After that their dive finishes: rounds they didn't reach score 0, and they go to results. The Catch unlocks once all scoring windows on the board have ended. Players still on the page are finished as soon as their app next checks in.
 - About 30 seconds after closing, finish everyone whose tab is gone so the leaderboard shows 0 diving:
   ```sql
   select private.finalize_game('midyear-2026');
@@ -218,6 +218,7 @@ The RPCs raise these exact messages; Timothy's UI maps them to screens or toasts
 | `invalid_round` / `round_out_of_order` / `round_in_progress` | Client asked for the wrong round |
 | `round_not_started` / `round_already_resolved` | Submitting to a round that isn't active |
 | `round_not_open` | Submitted before the stored answer window opened. The client resyncs progress. |
+| `catch_locked` | The board is open or a player still has time to score. Results can be viewed while the Catch is locked. |
 | `time_up` | Submitted at or after the deadline. The client can call `finish_prompt`. |
 | `time_not_up` | `finish_prompt` was called before the answer deadline. |
 | `too_many_attempts` | 30 tries on one prompt |
