@@ -12,6 +12,7 @@ interface RevealCardProps {
   roundCount: number
   promptText: string | null
   figpalSlug?: string
+  exiting?: boolean
 }
 
 function normalize(text: string | null): string {
@@ -24,7 +25,7 @@ function lineDelay(index: number): CSSProperties {
 }
 
 /** Per-answer reveal: the sinking ladder on the left, the verdict on the right. */
-export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy' }: RevealCardProps) {
+export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy', exiting = false }: RevealCardProps) {
   const reducedMotion = usePrefersReducedMotion()
   const landed = reveal.accepted && reveal.tier !== null
   const tier = landed && reveal.tier ? getTier(reveal.tier) : null
@@ -32,8 +33,6 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
   const landMs = tier && !reducedMotion ? sinkDurationMs(reveal.tier) : 0
   const typedDifferently = landed && reveal.yourInput && normalize(reveal.yourInput) !== normalize(reveal.answer)
   const heavy = tier !== null && tier.points >= 85
-  const announcement = tier ? `Landed ${tier.word}. ${reveal.points} points, pan ${formatDepth(reveal.depthM)}.` : 'Nothing landed. The clock beat you to it.'
-  const announced = useLandingAnnouncement(announcement, landMs)
 
   const verdictMotion = {
     '--land-at': landMs + 'ms',
@@ -43,7 +42,7 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
   } as CSSProperties
 
   return (
-    <section className="dive-reveal flex w-full flex-col gap-[5px]" aria-labelledby="reveal-title">
+    <section className="reveal-open flex w-full flex-col gap-[5px]" aria-labelledby="reveal-title" data-pan-frame>
       <Nametag>
         Prompt {reveal.round} of {roundCount}
         <span className="font-normal text-ink-soft">&nbsp;·&nbsp;{landed ? 'landed' : 'nothing landed'}</span>
@@ -51,18 +50,23 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
       <div
         className={'grid w-full gap-5 border border-line bg-paper px-4 py-5 sm:px-10 sm:py-9 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] md:gap-8 lg:px-14 ' + (heavy ? 'reveal-thud' : '')}
         style={verdictMotion}
+        data-reveal-paper
+        data-pan-select
       >
         <div className="flex min-w-0 flex-col gap-4">
-          {promptText ? <p className="font-mono text-[16px] text-ink-soft sm:text-[18px]">{promptText}</p> : null}
+          {promptText ? <p className="font-mono text-[16px] text-ink-soft sm:text-[18px]" data-reveal-fade>{promptText}</p> : null}
           <TierLadder
             figpalSlug={figpalSlug}
             tier={landed ? reveal.tier : null}
             chipText={landed ? (reveal.answer ?? '') : 'nothing landed'}
             typedText={typedDifferently ? reveal.yourInput : null}
+            cornerStamp={landed && reveal.points >= 60}
+            round={reveal.round}
+            exiting={exiting}
           />
         </div>
 
-        <div className="reveal-verdict relative flex min-w-0 flex-col justify-center gap-3 md:gap-4" data-holding={landMs > 0 || undefined}>
+        <div className="reveal-verdict relative flex min-w-0 flex-col justify-center gap-3 md:gap-4" data-holding={landMs > 0 || undefined} data-reveal-fade>
           {landMs > 0 ? (
             <div className="reveal-verdict__ghost" aria-hidden="true">
               <span>landing…</span>
@@ -107,22 +111,29 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
           ) : null}
         </div>
       </div>
-      <p className="sr-only" aria-live="polite">{announced}</p>
     </section>
   )
 }
 
 /** Screen readers hear the verdict when the chip lands, not while it is still falling. */
-function useLandingAnnouncement(text: string, delayMs: number): string {
-  const [announced, setAnnounced] = useState(delayMs > 0 ? '' : text)
+export function LandingAnnouncement({ reveal }: { reveal: RevealData | null }) {
+  const reducedMotion = usePrefersReducedMotion()
+  const tier = reveal?.accepted && reveal.tier ? getTier(reveal.tier) : null
+  const text = !reveal ? '' : tier
+    ? `Landed ${tier.word}. ${reveal.points} points, pan ${formatDepth(reveal.depthM)}.`
+    : 'Nothing landed. The clock beat you to it.'
+  const delayMs = tier && !reducedMotion ? sinkDurationMs(tier.key) : 0
+  const [announcement, setAnnouncement] = useState<{ reveal: RevealData | null; text: string }>({ reveal: null, text: '' })
+
   useEffect(() => {
-    if (delayMs <= 0) {
-      setAnnounced(text)
-      return
-    }
-    setAnnounced('')
-    const timer = window.setTimeout(() => setAnnounced(text), delayMs)
+    if (!reveal) return
+    const timer = window.setTimeout(() => setAnnouncement({ reveal, text }), delayMs)
     return () => window.clearTimeout(timer)
-  }, [text, delayMs])
-  return announced
+  }, [reveal, text, delayMs])
+
+  return (
+    <p className="sr-only" role="status" aria-atomic="true">
+      {announcement.reveal === reveal ? announcement.text : ''}
+    </p>
+  )
 }

@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { sinkDurationMs } from '../features/dive/diveMotion'
-import { RevealCard } from './RevealCard'
+import { LandingAnnouncement, RevealCard } from './RevealCard'
 import type { RevealData } from '../features/dive/diveMachine'
 
 const landed: RevealData = {
@@ -42,13 +42,28 @@ describe('RevealCard', () => {
   it('announces a landed verdict when the chip lands, not while it falls', () => {
     vi.useFakeTimers()
     try {
-      const { container } = render(<RevealCard reveal={landed} roundCount={5} promptText={null} />)
-      const live = container.querySelector('[aria-live="polite"]')
-      expect(live?.textContent).toBe('')
+      const { rerender } = render(<LandingAnnouncement reveal={null} />)
+      const live = screen.getByRole('status')
+      rerender(<LandingAnnouncement reveal={landed} />)
+      expect(live).toBeEmptyDOMElement()
       act(() => {
         vi.advanceTimersByTime(sinkDurationMs('deep_cut'))
       })
-      expect(live?.textContent).toMatch(/Landed deep cut\. 85 points/)
+      expect(live).toHaveTextContent(/Landed deep cut\. 85 points/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('posts a timeout to the existing live region', () => {
+    vi.useFakeTimers()
+    try {
+      const { rerender } = render(<LandingAnnouncement reveal={null} />)
+      const live = screen.getByRole('status')
+      rerender(<LandingAnnouncement reveal={{ ...landed, accepted: false, tier: null, points: 0, depthM: 0 }} />)
+      expect(live).toBeEmptyDOMElement()
+      act(() => { vi.runOnlyPendingTimers() })
+      expect(live).toHaveTextContent('Nothing landed. The clock beat you to it.')
     } finally {
       vi.useRealTimers()
     }

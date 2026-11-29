@@ -7,6 +7,7 @@ import raisedHands from '../assets/emoji/raised-hands.png'
 import rocket from '../assets/emoji/rocket.png'
 import { buildDescentBoard, type BoardEmoji, type BoardItem, type DescentBoardInput } from '../features/dive/descentBoard'
 import { Stamp } from './Stamp'
+import { useMediaQuery } from './useMediaQuery'
 
 const EMOJI_SRC: Record<BoardEmoji, string> = {
   bulb,
@@ -19,13 +20,16 @@ const EMOJI_SRC: Record<BoardEmoji, string> = {
 
 /** The FigJam board the canvas pans past on each descent: your last catch, your depth, the crew. */
 export function DescentBoard(props: DescentBoardInput) {
+  const compact = useMediaQuery('(max-width: 639px)', false)
   const { near, far, nearLayout, farLayout } = buildDescentBoard(props)
 
   return (
     <div className="dive-board" aria-hidden="true" data-near={nearLayout} data-far={farLayout}>
-      <div className="dive-board__section dive-board__section--far">
-        <BoardItems items={far} />
-      </div>
+      {!compact ? (
+        <div className="dive-board__section dive-board__section--far">
+          <BoardItems items={far} />
+        </div>
+      ) : null}
       <div className="dive-board__section dive-board__section--near">
         <BoardItems items={near} />
       </div>

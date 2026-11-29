@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { twoDigits } from '../lib/clock'
 import { SevenSegment } from './SevenSegment'
 
@@ -8,7 +9,7 @@ interface TimerProps {
 }
 
 /** Oscar's timer (108:12992): white pill, seven-segment digits over a ghosted "00". */
-export function Timer({ seconds, pending = false }: TimerProps) {
+export const Timer = memo(function Timer({ seconds, pending = false }: TimerProps) {
   const urgent = !pending && seconds <= 5 && seconds > 0
   const lit = pending ? '#009cff' : urgent ? '#f24e1e' : '#161616'
   return (
@@ -22,4 +23,4 @@ export function Timer({ seconds, pending = false }: TimerProps) {
       </div>
     </div>
   )
-}
+})

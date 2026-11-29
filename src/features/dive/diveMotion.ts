@@ -1,7 +1,7 @@
 import { TIERS } from '../../lib/tiers'
 import type { TierKey } from '../../lib/types'
 
-export const DESCENT_MS = 760
+export const DESCENT_MS = 980
 export const SURFACE_MS = 920
 
 // Displacement over time. The same curve moves the answer, canvas, and ruler.

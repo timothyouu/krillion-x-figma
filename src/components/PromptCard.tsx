@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { Nametag } from './Nametag'
 import { SelectionFrame } from './SelectionFrame'
 import { Stamp } from './Stamp'
+import { useMediaQuery } from './useMediaQuery'
 
 interface PromptCardProps {
   round: number
@@ -14,7 +15,7 @@ interface PromptCardProps {
 }
 
 /** Oscar's question component (108:11014): nametag tab, white card, mono prompt, stamps. */
-export function PromptCard({ round, roundCount, theme, descending, text, subline }: PromptCardProps) {
+export const PromptCard = memo(function PromptCard({ round, roundCount, theme, descending, text, subline }: PromptCardProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   return (
     <section
@@ -41,15 +42,28 @@ export function PromptCard({ round, roundCount, theme, descending, text, subline
               {subline}
             </p>
           </div>
-          <div className="pointer-events-none absolute right-0 top-0 hidden h-full w-[230px] md:block [@media(max-height:520px)]:hidden" aria-hidden>
-            <Stamp hoverable kind="star" size={100} rotate={8} className="absolute right-[-17px] top-[14px]" />
-            <Stamp hoverable kind="dot" size={149} className="absolute right-[14px] top-[113px]" />
-            <Stamp hoverable kind="heart" size={128} rotate={-12} className="absolute right-[75px] top-[109px]" />
-          </div>
+          <PromptStamps />
         </div>
         {descending ? <FrameSnap frame={frameRef} /> : null}
       </div>
     </section>
+  )
+})
+
+const PromptStamps = memo(function PromptStamps() {
+  const wide = useMediaQuery('(min-width: 48rem)', true)
+  return wide ? <TallPromptStamps /> : null
+})
+
+function TallPromptStamps() {
+  const short = useMediaQuery('(max-height: 520px)', false)
+  if (short) return null
+  return (
+    <div className="pointer-events-none absolute right-0 top-0 hidden h-full w-[230px] md:block [@media(max-height:520px)]:hidden" aria-hidden>
+      <Stamp hoverable kind="star" size={100} rotate={8} className="absolute right-[-17px] top-[14px]" />
+      <Stamp hoverable kind="dot" size={149} className="absolute right-[14px] top-[113px]" />
+      <Stamp hoverable kind="heart" size={128} rotate={-12} className="absolute right-[75px] top-[109px]" />
+    </div>
   )
 }
 
@@ -58,21 +72,41 @@ export function PromptCard({ round, roundCount, theme, descending, text, subline
  * guides flash, the blue selection and its handles pop on, and a size badge reads out the frame.
  * The selection holds until the prompt arrives.
  */
-function FrameSnap({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+const FrameSnap = memo(function FrameSnap({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
+  const badge = useRef<HTMLSpanElement>(null)
 
-  // offsetWidth/Height ignore the arrival transform, so the badge shows the settled size.
   useLayoutEffect(() => {
     const element = frame.current
-    if (element) setSize({ width: element.offsetWidth, height: element.offsetHeight })
+    const label = badge.current
+    if (!element || !label) return
+    const updateLabel = (width: number, height: number) => {
+      const text = `${Math.round(width)} × ${Math.round(height)}`
+      if (label.textContent !== text) label.textContent = text
+    }
+    const measure = () => updateLabel(element.offsetWidth, element.offsetHeight)
+    if (typeof ResizeObserver === 'undefined') {
+      measure()
+      return
+    }
+
+    // The badge appears as the frame settles. Use its untransformed border box after layout.
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry?.borderBoxSize?.[0]
+      if (box) updateLabel(box.inlineSize, box.blockSize)
+      else if (entry) measure()
+    })
+    observer.observe(element, { box: 'border-box' })
+    return () => observer.disconnect()
   }, [frame])
 
   return (
     <div className="prompt-frame__snap" aria-hidden="true">
-      <span className="prompt-frame__guide prompt-frame__guide--rows" />
-      <span className="prompt-frame__guide prompt-frame__guide--columns" />
+      <div className="prompt-frame__guides">
+        <span className="prompt-frame__guide prompt-frame__guide--rows" />
+        <span className="prompt-frame__guide prompt-frame__guide--columns" />
+      </div>
       <SelectionFrame className="prompt-frame__selection h-full">{null}</SelectionFrame>
-      {size ? <span className="prompt-frame__size">{size.width} × {size.height}</span> : null}
+      <span ref={badge} className="prompt-frame__size" />
     </div>
   )
-}
+})

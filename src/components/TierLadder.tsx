@@ -1,5 +1,8 @@
-import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import { memo, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import '../features/dive/play-motion.css'
 import { FALL_CURVE, peekLift, pickupTravelMs, sinkDurationMs, waypointTime } from '../features/dive/diveMotion'
+import { useRareStampErrand } from '../features/dive/useRevealErrands'
+import { canAnimate, prefersReducedMotion } from '../lib/motion/reducedMotion'
 import { TIERS, formatDepth } from '../lib/tiers'
 import type { TierKey } from '../lib/types'
 import { FigPalAvatar } from './FigPalAvatar'
@@ -12,13 +15,54 @@ interface TierLadderProps {
   /** What the player typed, when the server matched it to a differently spelled answer. */
   typedText?: string | null
   figpalSlug: string
+  /** Rare reveal: a crew cursor presses a small tier stamp onto the landed chip's corner. */
+  cornerStamp?: boolean
+  /** Picks the crew member who enters when no roaming cursor is nearby. */
+  round?: number
+  exiting?: boolean
 }
 
-export function TierLadder({ tier, chipText, typedText = null, figpalSlug }: TierLadderProps) {
-  const index = TIERS.findIndex((entry) => entry.key === tier)
+/** The tier stamp makes contact 48% into its 230 ms press (index.css stamp-press). */
+const STAMP_CONTACT_MS = Math.round(230 * 0.48)
+const SQUASH_MS = 200
+/** The squash peaks 40% of the way in, on the stamp's contact. */
+const SQUASH_PEAK = 0.4
+
+export function TierLadder({ tier, chipText, typedText = null, figpalSlug, cornerStamp = false, round = 0, exiting = false }: TierLadderProps) {
   const duration = sinkDurationMs(tier)
   const chip = useRef<HTMLDivElement>(null)
-  useCarryFromAnswerBox(chip, tier !== null, duration)
+  const squash = useRef<HTMLDivElement>(null)
+  const stamp = useRef<HTMLSpanElement>(null)
+  useCarryFromAnswerBox(chip, !exiting && tier !== null, duration)
+  useContactSquash(squash, !exiting && tier !== null, duration)
+  useRareStampErrand(chip, stamp, !exiting && cornerStamp && tier !== null, duration, round)
+  return (
+    <TierTrack
+      tier={tier}
+      duration={duration}
+      chipText={chipText}
+      typedText={typedText}
+      figpalSlug={figpalSlug}
+      cornerStamp={cornerStamp}
+      chip={chip}
+      squash={squash}
+      stamp={stamp}
+    />
+  )
+}
+
+interface TierTrackProps extends Pick<TierLadderProps, 'tier' | 'chipText' | 'figpalSlug'> {
+  duration: number
+  typedText: string | null
+  cornerStamp: boolean
+  chip: RefObject<HTMLDivElement | null>
+  squash: RefObject<HTMLDivElement | null>
+  stamp: RefObject<HTMLSpanElement | null>
+}
+
+// Starting a pan stops the reveal's effects while this artwork keeps its pose.
+const TierTrack = memo(function TierTrack({ tier, duration, chipText, typedText, figpalSlug, cornerStamp, chip, squash, stamp }: TierTrackProps) {
+  const index = TIERS.findIndex((entry) => entry.key === tier)
   const motion = {
     '--sink-steps': Math.max(0, index + 1),
     '--sink-duration': duration + 'ms',
@@ -29,11 +73,11 @@ export function TierLadder({ tier, chipText, typedText = null, figpalSlug }: Tie
 
   return (
     <div className="tier-track relative select-none" style={motion}>
-      <div className="tier-row flex items-center justify-end border-b border-dashed border-line px-2">
+      <div className="tier-row flex items-center justify-end border-b border-dashed border-line px-2" data-reveal-fade>
         <span className="font-mono text-[11px] text-mute">start · 0 px</span>
       </div>
       {tier ? <div className="tier-travel-line" aria-hidden="true" /> : null}
-      <ol aria-hidden="true">
+      <ol aria-hidden="true" data-reveal-fade>
         {TIERS.map((entry, i) => {
           const isHit = i === index
           const passed = i <= index
@@ -64,51 +108,84 @@ export function TierLadder({ tier, chipText, typedText = null, figpalSlug }: Tie
         })}
       </ol>
       <div className={'tier-answer absolute left-1 top-0.5 w-[38%] lg:w-[33%] ' + (tier ? 'tier-sink' : '')}>
-        <div ref={chip} className="w-fit max-w-full origin-top-left">
-          <SelectionFrame className="w-fit max-w-full">
-            <span className="flex min-w-0 items-center gap-0.5 bg-paper px-1.5 py-0.5 font-mono text-[13px] leading-[20px] sm:gap-1.5 sm:text-[15px]" title={chipText}>
-              {tier ? <FigPalAvatar slug={figpalSlug} width={20} className="shrink-0" decorative /> : null}
-              {typedText ? (
-                <span className="chip-autocorrect">
-                  <span className="chip-autocorrect__typed truncate">{typedText}</span>
-                  <span className="chip-autocorrect__fixed truncate">{chipText}</span>
-                </span>
-              ) : (
-                <span className="truncate">{chipText}</span>
-              )}
+        <div ref={chip} className="relative w-fit max-w-full origin-top-left" data-testid="tier-chip">
+          <div ref={squash} className="tier-chip-squash">
+            <SelectionFrame className="w-fit max-w-full">
+              <span className="flex min-w-0 items-center gap-0.5 bg-paper px-1.5 py-0.5 font-mono text-[13px] leading-[20px] sm:gap-1.5 sm:text-[15px]" title={chipText}>
+                {tier ? <FigPalAvatar slug={figpalSlug} width={20} className="shrink-0" decorative /> : null}
+                {typedText ? (
+                  <span className="chip-autocorrect">
+                    <span className="chip-autocorrect__typed truncate">{typedText}</span>
+                    <span className="chip-autocorrect__fixed truncate">{chipText}</span>
+                  </span>
+                ) : (
+                  <span className="truncate">{chipText}</span>
+                )}
+              </span>
+            </SelectionFrame>
+          </div>
+          {cornerStamp && tier ? (
+            <span ref={stamp} className="reveal-corner-stamp" aria-hidden="true" data-testid="corner-stamp">
+              <Stamp tier={tier} size={24} rotate={12} />
             </span>
-          </SelectionFrame>
+          ) : null}
         </div>
       </div>
     </div>
   )
-}
+})
+
+const LIFTED_SHADOW = 'drop-shadow(0 6px 8px rgb(32 38 52 / 0.18))'
+const FLAT_SHADOW = 'drop-shadow(0 0 0 rgb(32 38 52 / 0))'
 
 /**
- * The accepted answer was picked up out of the answer box. Carry that object to the surface row
- * (a FLIP on the chip's inner wrapper) while the outer element starts its fall, so the lift-off
- * and the drop read as one throw.
+ * The accepted answer was picked up out of the answer box. Carry that same object to the surface
+ * row on a gentle arc (a FLIP on the chip's wrapper, handles and all), keeping the pickup's tilt
+ * and shadow until it levels on arrival, while the outer element starts its fall. The chip starts
+ * exactly in its lifted pose, so the lift is not replayed.
  */
 function useCarryFromAnswerBox(chip: RefObject<HTMLDivElement | null>, active: boolean, sinkMs: number) {
   useLayoutEffect(() => {
     const element = chip.current
     const origin = peekLift()
-    if (!active || !element || !origin || !element.animate) return
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!active || !canAnimate(element) || !origin || prefersReducedMotion()) return
     const rect = element.getBoundingClientRect()
     if (!rect.width || !rect.height) return
     const dx = origin.x - rect.left
     const dy = origin.y - rect.top
     const scale = Math.min(1.6, Math.max(0.7, origin.height / rect.height))
+    const arc = Math.min(56, 18 + Math.hypot(dx, dy) * 0.12)
+    const midScale = (scale + 1) / 2
+    element.style.willChange = 'transform, filter'
     const animation = element.animate(
       [
-        { transform: `translate(${dx}px, ${dy}px) rotate(-2deg) scale(${scale})`, filter: 'drop-shadow(0 6px 8px rgb(32 38 52 / 0.18))' },
-        { transform: 'translate(0, 0) rotate(0) scale(1)', filter: 'drop-shadow(0 0 0 rgb(32 38 52 / 0))' },
+        { transform: `translate(${dx}px, ${dy}px) rotate(-2deg) scale(${scale})`, filter: LIFTED_SHADOW },
+        { transform: `translate(${dx * 0.42}px, ${dy * 0.42 - arc}px) rotate(-2deg) scale(${midScale})`, filter: LIFTED_SHADOW, offset: 0.5 },
+        { transform: 'translate(0, 0) rotate(0) scale(1)', filter: FLAT_SHADOW },
       ],
-      { duration: pickupTravelMs(sinkMs), easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+      { duration: pickupTravelMs(sinkMs), easing: 'cubic-bezier(0.3, 0, 0.25, 1)' },
     )
+    const release = () => { element.style.willChange = '' }
+    animation.finished.then(release, release)
     return () => animation.cancel()
   }, [chip, active, sinkMs])
+}
+
+/** On landing the chip compresses from its base, timed to the tier stamp's contact, and settles with it. */
+function useContactSquash(squash: RefObject<HTMLDivElement | null>, active: boolean, landMs: number) {
+  useLayoutEffect(() => {
+    const element = squash.current
+    if (!active || landMs <= 0 || !canAnimate(element) || prefersReducedMotion()) return
+    const animation = element.animate(
+      [
+        { transform: 'none' },
+        { transform: 'scale(1.05, 0.9)', offset: SQUASH_PEAK, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+        { transform: 'none' },
+      ],
+      { duration: SQUASH_MS, delay: landMs + STAMP_CONTACT_MS - SQUASH_MS * SQUASH_PEAK, easing: 'cubic-bezier(0.5, 0, 0.75, 0)' },
+    )
+    return () => animation.cancel()
+  }, [squash, active, landMs])
 }
 
 /** The connector runs in the space below the landed chip and tier labels. */

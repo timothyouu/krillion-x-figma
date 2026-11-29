@@ -1,9 +1,10 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { CanvasCursors, type CursorReaction } from '../../components/CanvasCursors'
 import { CanvasPlayerCursor } from '../../components/CanvasPlayerCursor'
 import { AnswerInput } from '../../components/AnswerInput'
 import { DepthGauge } from '../../components/DepthGauge'
+import { DepthMeasure, type DepthMeasureCue } from '../../components/DepthMeasure'
 import { DiveCanvas } from '../../components/DiveCanvas'
 import { DiveTotal } from '../../components/DiveTotal'
 import { ErrorScreen } from '../../components/ErrorScreen'
@@ -13,12 +14,15 @@ import { Nametag } from '../../components/Nametag'
 import { NoEchoMessage } from '../../components/NoEchoMessage'
 import { ProgressPips } from '../../components/ProgressPips'
 import { PromptCard } from '../../components/PromptCard'
-import { RevealCard } from '../../components/RevealCard'
+import { LandingAnnouncement, RevealCard } from '../../components/RevealCard'
 import { LoadingScreen } from '../../components/StatusPanel'
+import { useMediaQuery } from '../../components/useMediaQuery'
 import { DESCENT_MS, sinkDurationMs } from '../../features/dive/diveMotion'
 import type { DiveState } from '../../features/dive/diveMachine'
+import { animatePanFrame, capturePanPose } from '../../features/dive/framePan'
 import { useCountdown } from '../../features/dive/useCountdown'
 import { useDive } from '../../features/dive/useDive'
+import { useNoEchoErrand } from '../../features/dive/useRevealErrands'
 import { primeResults } from '../../features/results/useResults'
 import { formatDepth } from '../../lib/tiers'
 import { loadResultsRoute } from './lazyRoutes'
@@ -27,24 +31,50 @@ function readAutoStart(state: unknown): boolean {
   return typeof state === 'object' && state !== null && (state as { autoStart?: unknown }).autoStart === true
 }
 
-function guessReaction(state: DiveState): CursorReaction | undefined {
-  const { reveal, round, attempt, noEcho, phase } = state
-  if (phase === 'reveal' && reveal) {
-    const tier = reveal.tier ?? 'no_echo'
-    const kind = !reveal.accepted ? 'timeout' : reveal.points >= 60 ? 'rare' : 'landed'
-    return { id: `reveal-${round}`, kind, tier }
+/** A server-rejected guess (never typing or the pending check). */
+function noEchoId(state: DiveState): string | null {
+  return state.phase === 'answering' && state.noEcho !== null && state.attempt > 0 ? `miss-${state.round}-${state.attempt}` : null
+}
+
+/**
+ * The in-lane crew reaction for a confirmed outcome. Rare reveals get a crew errand to the chip
+ * instead (TierLadder), and so does a no-echo whenever there is a safe spot for it, so one outcome
+ * never triggers two reactions.
+ */
+function guessReaction(state: DiveState, noEchoByErrand: boolean): CursorReaction | undefined {
+  const { reveal, round } = state
+  if (state.phase === 'reveal' && reveal) {
+    if (reveal.accepted && reveal.points >= 60) return undefined
+    return { id: `reveal-${round}`, kind: reveal.accepted ? 'landed' : 'timeout', tier: reveal.tier ?? 'no_echo' }
   }
-  if (phase === 'answering' && noEcho !== null && attempt > 0) {
-    return { id: `miss-${round}-${attempt}`, kind: 'no-echo', tier: 'no_echo' }
-  }
+  const missId = noEchoId(state)
+  if (missId && !noEchoByErrand) return { id: missId, kind: 'no-echo', tier: 'no_echo' }
+}
+
+/** A scored landing draws the blue depth measurement beside the ruler or under the HUD tag. */
+function measureCue(state: DiveState, fallMs: number): DepthMeasureCue | null {
+  const { reveal } = state
+  if (state.phase !== 'reveal' || !reveal?.accepted || reveal.points <= 0 || fallMs <= 0) return null
+  return { id: `measure-${reveal.round}`, depthPx: reveal.depthM, fallMs }
 }
 
 export function DiveRoute() {
   const navigate = useNavigate()
   const location = useLocation()
   const surfaced = useRef(false)
+  const mainRef = useRef<HTMLElement>(null)
+  const answerArea = useRef<HTMLDivElement>(null)
+  const [outgoing, setOutgoing] = useState<{ state: DiveState; pose: NonNullable<ReturnType<typeof capturePanPose>> } | null>(null)
   const { state, countdownLeft, submit, start, descend, retry } = useDive(readAutoStart(location.state))
   const lastReveal = state.phase === 'reveal' && state.round >= state.roundCount
+  const noEchoByErrand = useNoEchoErrand(answerArea, noEchoId(state), state.round + state.attempt)
+
+  useLayoutEffect(() => {
+    if (!outgoing) return
+    const frame = mainRef.current?.querySelector<HTMLElement>('[data-pan-frame]')
+    if (frame) return animatePanFrame(frame, outgoing.pose, DESCENT_MS, () => setOutgoing(null))
+    setOutgoing(null)
+  }, [outgoing])
 
   // The server marks the dive finished when the last round resolves. Fetch the results route and
   // data during the last reveal, so Surface goes straight to the rising results page.
@@ -69,15 +99,34 @@ export function DiveRoute() {
     return <LoadingScreen />
   }
 
-  const reaction = guessReaction(state)
+  const reaction = guessReaction(state, noEchoByErrand)
   const sinkTime = state.reveal?.accepted ? sinkDurationMs(state.reveal.tier) : 0
+  const measure = measureCue(state, sinkTime)
   const isDescending = state.phase === 'countdown' ||
     (state.phase === 'starting' && state.prompt === null && state.countdownSeconds > 0)
   const cue = sinkTime > 0 ? 'land-' + state.round : isDescending ? 'descend-' + state.round : undefined
 
-  function advance() {
+  // Capture the outgoing pose before dispatching the descent.
+  function panOutgoingFrame(button: HTMLButtonElement) {
+    // Pan removes this focused button. Release focus before changing the frame so the browser
+    // does not force a layout for blur in the middle of React's commit.
+    if (document.activeElement === button) button.blur()
+    if (state.countdownSeconds <= 0) return
+    const frame = mainRef.current?.querySelector<HTMLElement>('[data-pan-frame]')
+    const pose = frame ? capturePanPose(frame, window.innerHeight) : null
+    if (pose) setOutgoing({ state, pose })
+  }
+
+  function advance(event: MouseEvent<HTMLButtonElement>) {
     surfaced.current = state.round === state.roundCount
+    // The last round surfaces to /results, which has its own motion.
+    if (!surfaced.current) panOutgoingFrame(event.currentTarget)
     descend()
+  }
+
+  function startPanning(event: MouseEvent<HTMLButtonElement>) {
+    panOutgoingFrame(event.currentTarget)
+    start()
   }
 
   return (
@@ -92,29 +141,44 @@ export function DiveRoute() {
         roundCount={state.roundCount}
         previous={state.previous}
       />
-      <DepthGauge depthM={state.depthM} duration={sinkTime || DESCENT_MS} />
+      <DepthGauge depthM={state.depthM} duration={sinkTime || DESCENT_MS} measure={measure} />
       <CanvasCursors scene="dive" layout="margins" reaction={reaction} />
       <CanvasPlayerCursor nickname={state.displayName} />
       <main
+        ref={mainRef}
         className="relative z-10 mx-auto flex min-h-[min(950px,var(--app-safe-height))] w-full max-w-[882px] flex-col px-4 pb-6 sm:px-6 lg:px-0"
         style={{ '--descent-duration': DESCENT_MS + 'ms' } as CSSProperties}
       >
-        <Hud state={state} motionDuration={sinkTime || DESCENT_MS} />
-        <DiveBody state={state} countdownLeft={countdownLeft} sinkTime={sinkTime} reaction={reaction} submit={submit} start={start} descend={advance} />
+        <LandingAnnouncement reveal={state.phase === 'reveal' ? state.reveal : null} />
+        <Hud state={state} motionDuration={sinkTime || DESCENT_MS} measure={measure} />
+        <DiveFrame state={outgoing?.state ?? state} exiting={outgoing !== null} />
+        <DiveBody
+          state={state}
+          countdownLeft={countdownLeft}
+          sinkTime={sinkTime}
+          reaction={reaction}
+          answerArea={answerArea}
+          submit={submit}
+          start={startPanning}
+          descend={advance}
+        />
       </main>
     </div>
   )
 }
 
-function Hud({ state, motionDuration }: { state: DiveState; motionDuration: number }) {
+function Hud({ state, motionDuration, measure }: { state: DiveState; motionDuration: number; measure: DepthMeasureCue | null }) {
   return (
     <header className="flex h-16 shrink-0 items-center justify-between gap-3 sm:h-[60px] [@media(max-height:520px)]:h-12">
-      <Nametag>
-        <span className="sr-only">Depth </span>
-        <span className="font-mono tabular">
-          <DiveTotal value={state.depthM} format={formatDepth} duration={motionDuration} />
-        </span>
-      </Nametag>
+      <span className="relative">
+        <Nametag>
+          <span className="sr-only">Depth </span>
+          <span className="font-mono tabular">
+            <DiveTotal value={state.depthM} format={formatDepth} duration={motionDuration} />
+          </span>
+        </Nametag>
+        {measure ? <DepthMeasure key={measure.id} variant="hud" depthPx={measure.depthPx} fallMs={measure.fallMs} /> : null}
+      </span>
       <ProgressPips pips={state.pips} current={state.round} />
       <Nametag>
         <span className="font-mono tabular">
@@ -127,17 +191,37 @@ function Hud({ state, motionDuration }: { state: DiveState; motionDuration: numb
   )
 }
 
+function DiveFrame({ state, exiting }: { state: DiveState; exiting: boolean }) {
+  if (state.phase === 'reveal' && state.reveal) {
+    return <RevealCard reveal={state.reveal} roundCount={state.roundCount} promptText={state.prompt?.text ?? null} figpalSlug={state.figpalSlug} exiting={exiting} />
+  }
+  if (state.phase !== 'between') return null
+  return (
+    <section className="flex w-full flex-col gap-[5px]" aria-live="polite" data-pan-frame>
+      <Nametag>
+        Prompt {state.round} of {state.roundCount}
+      </Nametag>
+      <div className="flex min-h-[220px] flex-col justify-center gap-4 border border-line bg-paper px-6 py-10 sm:px-16" data-pan-select>
+        <p className="font-mono text-[32px] font-medium leading-[1.15] sm:text-[44px]">Next prompt is waiting.</p>
+        <p className="text-[18px] text-ink-soft sm:text-[20px]">The clock starts 3 seconds after you pan.</p>
+      </div>
+    </section>
+  )
+}
+
 interface DiveBodyProps {
   state: DiveState
   countdownLeft: number | null
   sinkTime: number
   reaction?: CursorReaction
+  /** Wraps the no-echo line and the answer form; the no-echo errand keeps clear of it. */
+  answerArea: RefObject<HTMLDivElement | null>
   submit: (answer: string) => void
-  start: () => void
-  descend: () => void
+  start: (event: MouseEvent<HTMLButtonElement>) => void
+  descend: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
-function DiveBody({ state, countdownLeft, sinkTime, reaction, submit, start, descend }: DiveBodyProps) {
+function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit, start, descend }: DiveBodyProps) {
   const live = state.phase === 'countdown' || state.phase === 'answering' || state.phase === 'checking'
   const clock = useCountdown(state.prompt, live)
   const lastRound = state.round >= state.roundCount
@@ -145,13 +229,12 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, submit, start, des
   if (state.phase === 'reveal' && state.reveal) {
     return (
       <>
-        <RevealCard reveal={state.reveal} roundCount={state.roundCount} promptText={state.prompt?.text ?? null} figpalSlug={state.figpalSlug} />
         <Stage reaction={reaction} slug={sinkTime ? state.figpalSlug : undefined} sinkTime={sinkTime} sinkDepth={state.reveal.depthM} />
-        <nav className="flex justify-center pt-2">
+        <div className="flex justify-center pt-2">
           <FigButton icon={lastRound ? 'up' : 'down'} onClick={descend} ref={focusAdvance}>
             {lastRound ? 'Zoom to fit' : 'Pan deeper'}
           </FigButton>
-        </nav>
+        </div>
       </>
     )
   }
@@ -159,21 +242,12 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, submit, start, des
   if (state.phase === 'between') {
     return (
       <>
-        <section className="flex w-full flex-col gap-[5px]" aria-live="polite">
-          <Nametag>
-            Prompt {state.round} of {state.roundCount}
-          </Nametag>
-          <div className="flex min-h-[220px] flex-col justify-center gap-4 border border-line bg-paper px-6 py-10 sm:px-16">
-            <p className="font-mono text-[32px] font-medium leading-[1.15] sm:text-[44px]">Next prompt is waiting.</p>
-            <p className="text-[18px] text-ink-soft sm:text-[20px]">The clock starts 3 seconds after you pan.</p>
-          </div>
-        </section>
         <Stage slug={state.figpalSlug} />
-        <nav className="flex justify-center pt-2">
+        <div className="flex justify-center pt-2">
           <FigButton icon="down" onClick={start} ref={focusAdvance}>
             Pan deeper
           </FigButton>
-        </nav>
+        </div>
       </>
     )
   }
@@ -208,7 +282,7 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, submit, start, des
         subline={subline}
       />
       <Stage slug={state.figpalSlug} descending={pending} reaction={reaction} aside={!pending} />
-      <div className="flex flex-col gap-1">
+      <div ref={answerArea} className="flex flex-col gap-1">
         <NoEchoMessage input={state.noEcho} attempt={state.attempt} />
         <AnswerInput
           resetKey={`${state.round}-${state.attempt}`}
@@ -217,7 +291,7 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, submit, start, des
           seconds={seconds}
           pending={pending}
           expired={state.phase === 'finishing'}
-          fractionLeft={state.phase === 'finishing' ? 0 : (clock?.fractionLeft ?? 1)}
+          prompt={prompt}
           onSubmit={submit}
         />
       </div>
@@ -239,7 +313,8 @@ interface StageProps {
   sinkDepth?: number
 }
 
-function Stage({ slug, reaction, descending = false, aside = false, sinkTime = 0, sinkDepth = 0 }: StageProps) {
+const Stage = memo(function Stage({ slug, reaction, descending = false, aside = false, sinkTime = 0, sinkDepth = 0 }: StageProps) {
+  const showFigPal = useMediaQuery('(min-width: 40rem) and (min-height: 761px)', true)
   const sinking = sinkTime > 0
   const sinkStyle = sinking ? {
     '--figpal-distance': Math.min(120, 40 + sinkDepth * 0.08) + 'px',
@@ -249,7 +324,7 @@ function Stage({ slug, reaction, descending = false, aside = false, sinkTime = 0
   return (
     <div className={'relative flex min-h-4 flex-1 items-center justify-center py-2 sm:py-4 [@media(max-height:520px)]:py-0 ' + (sinking ? 'overflow-clip' : '')}>
       <CanvasCursors scene="dive" layout="compact" reaction={reaction} aside={aside} />
-      {slug ? (
+      {slug && showFigPal ? (
         <div
           className={'hidden sm:[@media(min-height:761px)]:block ' + (sinking ? 'dive-figpal-sink' : '')}
           style={sinkStyle}
@@ -257,7 +332,7 @@ function Stage({ slug, reaction, descending = false, aside = false, sinkTime = 0
           <FigPalStage
             slug={slug}
             width={sinking ? 88 : 120}
-            glow={!sinking}
+            glow={!sinking && !descending}
             bob={!descending && !sinking}
             className={descending ? 'dive-figpal-descend' : ''}
           />
@@ -265,4 +340,4 @@ function Stage({ slug, reaction, descending = false, aside = false, sinkTime = 0
       ) : null}
     </div>
   )
-}
+})

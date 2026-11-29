@@ -4,7 +4,6 @@ import { ApiError, toApiError } from '../../lib/errors'
 import { gameSlug } from '../../lib/supabase'
 import { diveReducer, initialDiveState, type DiveState } from './diveMachine'
 
-const TICK_MS = 100
 const FINISH_RETRY_MS = 700
 const FINISH_MAX_TRIES = 6
 const TIMEOUT_BEAT_MS = 360
@@ -57,10 +56,11 @@ export function useDive(autoStart: boolean): DiveControls {
         if (!state.prompt && state.countdownSeconds > 0) {
           let remaining = state.countdownSeconds * 1000
           const end = performance.now() + remaining
+          // The opening frame already shows the configured count. Update after the first tick.
           while (!cancelled && remaining > 0) {
-            setCountdownLeft(Math.ceil(remaining / 1000))
             await wait(Math.min(1000, remaining))
             remaining = end - performance.now()
+            if (!cancelled && remaining > 0) setCountdownLeft(Math.ceil(remaining / 1000))
           }
         }
         if (cancelled) return
@@ -81,12 +81,36 @@ export function useDive(autoStart: boolean): DiveControls {
     }
   }, [state.phase, state.round, state.countdownSeconds, state.prompt, slug])
 
-  // countdown / answering: tick the deadline-driven clock.
+  // Only invoke the reducer at the next server-clock boundary. The displayed clock updates separately.
+  const clockBoundary = state.phase === 'countdown' ? state.prompt?.clockStartsAtMs
+    : state.phase === 'answering' ? state.prompt?.deadlineMs : undefined
   useEffect(() => {
-    if (state.phase !== 'countdown' && state.phase !== 'answering') return
-    const id = window.setInterval(() => dispatch({ type: 'tick', nowMs: Date.now() }), TICK_MS)
-    return () => window.clearInterval(id)
-  }, [state.phase])
+    if (clockBoundary === undefined) return
+    const boundary = clockBoundary
+    let timer: number | undefined
+    let fired = false
+
+    function sync() {
+      window.clearTimeout(timer)
+      if (fired) return
+      const nowMs = Date.now()
+      if (nowMs < boundary) {
+        timer = window.setTimeout(sync, boundary - nowMs)
+        return
+      }
+      fired = true
+      dispatch({ type: 'tick', nowMs })
+    }
+
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    window.addEventListener('pageshow', sync)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', sync)
+      window.removeEventListener('pageshow', sync)
+    }
+  }, [clockBoundary, state.phase])
 
   // finishing: time ran out with nothing accepted. The server uses the same deadline as submission.
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Stamp } from './Stamp'
 
 interface NoEchoMessageProps {
@@ -7,7 +8,7 @@ interface NoEchoMessageProps {
 }
 
 /** Krillion's rejected-answer line, with Oscar's "no echo" stamp (thumbs down). */
-export function NoEchoMessage({ input, attempt }: NoEchoMessageProps) {
+export const NoEchoMessage = memo(function NoEchoMessage({ input, attempt }: NoEchoMessageProps) {
   return (
     <div className="flex min-h-9 items-center gap-2" role="status" aria-live="assertive">
       {input ? (
@@ -20,4 +21,4 @@ export function NoEchoMessage({ input, attempt }: NoEchoMessageProps) {
       ) : null}
     </div>
   )
-}
+})

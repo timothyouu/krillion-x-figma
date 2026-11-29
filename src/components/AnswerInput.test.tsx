@@ -1,0 +1,76 @@
+import { Profiler } from 'react'
+import { act, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DivePrompt } from '../features/dive/diveMachine'
+import { AnswerInput } from './AnswerInput'
+
+const start = Date.parse('2026-12-08T18:00:00Z')
+const prompt: DivePrompt = {
+  round: 1, theme: 'Theme', text: 'Prompt', clockStartsAtMs: start, deadlineMs: start + 25_000,
+}
+const props = {
+  resetKey: '1-0', disabled: false, checking: false, seconds: 20, prompt, onSubmit: vi.fn(),
+}
+
+function getBar(container: HTMLElement): HTMLDivElement {
+  const bar = container.querySelector<HTMLDivElement>('.answer-box__time')
+  if (!bar) throw new Error('The answer window must render a progress bar')
+  return bar
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start + 5000)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('answer-window progress', () => {
+  it('uses one transform animation from the server fraction and keeps it through digit changes', () => {
+    const { container, rerender } = render(<AnswerInput {...props} pending />)
+    const bar = getBar(container)
+    const cancel = vi.fn()
+    bar.animate = vi.fn(() => ({ cancel }) as unknown as Animation)
+
+    rerender(<AnswerInput {...props} pending={false} />)
+    expect(bar.animate).toHaveBeenCalledExactlyOnceWith(
+      [{ transform: 'scaleX(0.8)' }, { transform: 'scaleX(0)' }],
+      { duration: 20_000, easing: 'linear', fill: 'both' },
+    )
+
+    rerender(<AnswerInput {...props} seconds={5} pending={false} />)
+    expect(screen.getByRole('timer')).toHaveAccessibleName('5 seconds left')
+    expect(bar.animate).toHaveBeenCalledOnce()
+    expect(cancel).not.toHaveBeenCalled()
+
+    rerender(<AnswerInput {...props} disabled seconds={0} pending={false} expired />)
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(bar).toHaveStyle({ transform: 'scaleX(0)' })
+  })
+
+  it('keeps the reduced-motion bar accurate without intermediate React commits', () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })))
+    const onRender = vi.fn()
+    const { container, rerender } = render(
+      <Profiler id="answer" onRender={onRender}><AnswerInput {...props} pending /></Profiler>,
+    )
+    const bar = getBar(container)
+    bar.animate = vi.fn()
+    rerender(
+      <Profiler id="answer" onRender={onRender}><AnswerInput {...props} pending={false} /></Profiler>,
+    )
+    expect(bar).toHaveStyle({ transform: 'scaleX(0.8)' })
+    onRender.mockClear()
+
+    act(() => vi.advanceTimersByTime(1_000))
+
+    expect(onRender).not.toHaveBeenCalled()
+    expect(bar.animate).not.toHaveBeenCalled()
+    expect(bar).toHaveStyle({ transform: 'scaleX(0.76)' })
+  })
+})

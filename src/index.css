@@ -36,6 +36,19 @@
 }
 
 @layer base {
+  :root {
+    --canvas-grid-image: url('./assets/brand/grid-bg.png');
+  }
+
+  @supports (background-image: image-set(url("") type("image/webp"))) {
+    :root {
+      --canvas-grid-image: image-set(
+        url('./assets/brand/grid-bg.webp') type("image/webp"),
+        url('./assets/brand/grid-bg.png') type("image/png")
+      );
+    }
+  }
+
   html {
     color-scheme: light;
     -webkit-text-size-adjust: 100%;
@@ -51,7 +64,7 @@
     color: var(--color-ink);
     background-color: var(--color-canvas);
     /* Oscar's canvas grid, rendered at the frame's scale (2048 px tile into a 1280 px frame). */
-    background-image: url('./assets/brand/grid-bg.png');
+    background-image: var(--canvas-grid-image);
     background-size: 1280px 1280px;
     background-position: center top;
     -webkit-font-smoothing: antialiased;
@@ -234,44 +247,31 @@
   to { opacity: 0; }
 }
 
+/* The grid repeats every 1280px, so returning the wrapper to rest is seamless. */
 @keyframes board-pan {
-  0% { transform: translateY(min(24dvh, 190px)) scale(1.13); }
-  35% { transform: translateY(6dvh) scale(0.95); }
-  76% { transform: translateY(-5dvh) scale(1.04); }
-  100% { transform: none; }
+  to { transform: translate3d(0, -1280px, 0); }
 }
 
 @keyframes board-section-pass {
-  0% { opacity: 0; transform: translate3d(0, 59dvh, 0) scale(0.94); }
-  24% { opacity: 0.94; }
-  62% { opacity: 0.82; }
-  100% { opacity: 0; transform: translate3d(0, var(--board-pass-end), 0) scale(1.07); }
-}
-
-@keyframes board-section-drift {
-  0% { opacity: 0; transform: translate3d(0, 16dvh, 0) scale(0.96); }
-  25% { opacity: 0.95; }
-  70% { opacity: 0.9; }
-  100% { opacity: 0; transform: translate3d(0, -8dvh, 0) scale(1.02); }
+  to { transform: translate3d(0, calc(-126dvh - 140px), 0); }
 }
 
 @keyframes arrive-at-frame {
-  0% { opacity: 0; transform: translateY(min(30dvh, 225px)) scale(0.92); }
-  34% { opacity: 1; }
-  73% { transform: translateY(-7px) scale(1.008); }
+  0%, 12% { transform: translate3d(0, 100dvh, 0); }
+  83% { transform: translate3d(0, -4px, 0); }
   100% { transform: none; }
 }
 
-/* The selection appears as the card lands (about 55% of the descent) and holds through the countdown. */
+/* The selection appears as the card settles and holds through the countdown. */
 @keyframes frame-select {
-  0%, 52% { opacity: 0; }
-  60%, 100% { opacity: 1; }
+  0%, 72% { opacity: 0; }
+  83%, 100% { opacity: 1; }
 }
 
 /* Alignment guides flash while the card settles, then clear so the selection carries the hold. */
 @keyframes frame-guides {
-  0%, 30% { opacity: 0; }
-  38%, 70% { opacity: 1; }
+  0%, 57% { opacity: 0; }
+  65%, 84% { opacity: 1; }
   100% { opacity: 0; }
 }
 
@@ -293,9 +293,9 @@
 }
 
 @keyframes figpal-descend {
-  0% { transform: translateY(-72px) scale(0.9); }
-  74% { transform: translateY(10px) scale(1.03); }
-  100% { transform: translateY(0) scale(1); }
+  0%, 23% { transform: translate3d(0, 60dvh, 0) scale(0.96); }
+  87% { transform: translate3d(0, -3px, 0); }
+  100% { transform: none; }
 }
 
 @keyframes figpal-sink {
@@ -303,12 +303,6 @@
   15% { opacity: 1; transform: translateY(calc(var(--figpal-distance) * -1.08)) scale(0.9); }
   82% { transform: translateY(7px) scale(1.025); }
   100% { transform: translateY(0) scale(1); }
-}
-
-/* Opacity only: a sliding card would cancel the chip's lift before the fall. */
-@keyframes reveal-frame {
-  from { opacity: 0.55; }
-  to { opacity: 1; }
 }
 
 /* Transform only: fading the whole results page makes the compositor blend a full-screen layer
@@ -537,6 +531,21 @@
 
 .canvas-cursors--compact[data-aside] .canvas-cursors__cursor {
   animation-play-state: paused;
+}
+
+/* Keep the fallback reaction visible inside the space between the prompt and the answer area. */
+.canvas-cursors--compact[data-aside][data-no-echo] {
+  overflow: clip;
+}
+
+.canvas-cursors--compact[data-aside][data-no-echo] .canvas-cursors__lane--left {
+  opacity: 1;
+  translate: none;
+}
+
+.canvas-cursors--compact[data-aside] .canvas-cursors__cursor[data-reacting='no-echo'] {
+  top: 50%;
+  transform: translate(8px, -50%) !important;
 }
 
 .canvas-cursors__lane--left {
@@ -935,12 +944,13 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  --board-pan-curve: cubic-bezier(0.42, 0.08, 0.48, 0.94);
 }
 
 .dive-canvas__grid {
   position: absolute;
   inset: -24px 0 -740px;
-  background: var(--color-canvas) url('./assets/brand/grid-bg.png') center calc(24px + 28dvh) / 1280px 1280px repeat;
+  background: var(--color-canvas) var(--canvas-grid-image) center 24px / 1280px 1280px repeat;
   transform: translateY(var(--canvas-offset));
   transition: transform var(--canvas-duration) var(--fall-curve);
 }
@@ -987,11 +997,11 @@
 
 .dive-canvas__viewport {
   position: absolute;
-  inset: -28dvh -8vw;
+  inset: 0 0 -1280px;
 }
 
 .dive-canvas__viewport[data-descending='true'] {
-  animation: board-pan var(--canvas-duration) ease-in-out;
+  animation: board-pan var(--canvas-duration) var(--board-pan-curve);
 }
 
 .dive-board {
@@ -999,6 +1009,7 @@
   inset: 0;
   width: min(100%, 1200px);
   margin-inline: auto;
+  animation: board-section-pass var(--canvas-duration) var(--board-pan-curve) both;
 }
 
 .dive-board__section {
@@ -1012,20 +1023,16 @@
   border: 1px solid #b1b9c4;
   border-radius: 8px;
   background: #fff9;
-  /* A little longer than the pan so the catch sticky can be read; still gone well before the clock. */
-  animation: board-section-pass calc(var(--canvas-duration) * 1.2) ease-in-out both;
 }
 
 .dive-board__section--far {
-  --board-pass-end: -52dvh;
-  top: 29%;
-  right: clamp(-65px, calc((100vw - 1150px) * 0.15), 28px);
+  top: calc(100% + 20dvh);
+  right: clamp(10px, 2.5vw, 32px);
 }
 
 .dive-board__section--near {
-  --board-pass-end: -83dvh;
-  top: 57%;
-  left: clamp(-50px, calc((100vw - 1150px) * 0.13), 24px);
+  top: calc(100% + 6px);
+  left: clamp(10px, 2vw, 24px);
   width: clamp(144px, 25vw, 312px);
 }
 
@@ -1166,32 +1173,20 @@
   rotate: 45deg;
 }
 
-/*
- * Phones: one group, centred, drifting through the open band between the countdown card and the
- * answer box instead of sweeping the whole screen behind them.
- */
+/* Phones keep one board group so the paper frame and timer stay easy to follow. */
 @media (max-width: 639px) {
   .dive-board__section--far {
     display: none;
   }
 
   .dive-board__section--near {
-    top: 44%;
-    left: calc(50% - 100px);
-    width: 200px;
-    animation-name: board-section-drift;
+    left: max(10px, calc(50% - 148px));
+    width: min(200px, 56vw);
   }
 
   .dive-board__comment {
     width: 100%;
     max-width: none;
-  }
-}
-
-/* Short phones have no open band at all. */
-@media (max-width: 639px) and (max-height: 700px) {
-  .dive-board {
-    display: none;
   }
 }
 
@@ -1509,12 +1504,8 @@
   100% { opacity: 1; transform: none; }
 }
 
-.dive-reveal {
-  animation: reveal-frame 180ms ease-out;
-}
-
 .dive-figpal-descend {
-  animation: figpal-descend 850ms var(--ease-sink);
+  animation: figpal-descend var(--descent-duration) cubic-bezier(0.36, 0.03, 0.32, 1);
 }
 
 .dive-figpal-sink {
@@ -1531,7 +1522,7 @@
 }
 
 .prompt-frame[data-descending='true'] {
-  animation: arrive-at-frame var(--descent-duration) ease-in-out;
+  animation: arrive-at-frame var(--descent-duration) cubic-bezier(0.36, 0.03, 0.32, 1);
 }
 
 .prompt-frame__snap {
@@ -1546,13 +1537,13 @@
 }
 
 .prompt-frame__selection .selection-handle {
-  animation: frame-handle-pop 240ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--descent-duration) * 0.55) both;
+  animation: frame-handle-pop 240ms cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--descent-duration) * 0.75) both;
 }
 
 .prompt-frame__guide {
   position: absolute;
   border: 0 dashed #ed3bac;
-  animation: frame-guides calc(var(--descent-duration) * 1.6) linear both;
+  animation: frame-guides var(--descent-duration) linear both;
 }
 
 .prompt-frame__guide--rows {
@@ -1579,7 +1570,7 @@
   line-height: 16px;
   white-space: nowrap;
   transform: translateX(-50%);
-  animation: frame-size-in 160ms ease-out calc(var(--descent-duration) * 0.62) both;
+  animation: frame-size-in 160ms ease-out calc(var(--descent-duration) * 0.83) both;
 }
 
 .results-surface {

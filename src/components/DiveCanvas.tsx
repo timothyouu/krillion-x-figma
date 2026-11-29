@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 import type { PreviousRound } from '../features/dive/diveMachine'
 import { FALL_CURVE, SURFACE_MS } from '../features/dive/diveMotion'
 import { DescentBoard } from './DescentBoard'
@@ -16,7 +16,7 @@ interface DiveCanvasProps {
   surfacing?: boolean
 }
 
-export function DiveCanvas({
+export const DiveCanvas = memo(function DiveCanvas({
   depthM,
   round,
   duration,
@@ -60,4 +60,4 @@ export function DiveCanvas({
       ) : null}
     </div>
   )
-}
+})

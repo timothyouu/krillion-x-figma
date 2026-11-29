@@ -1,8 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import type { DivePrompt } from '../features/dive/diveMachine'
 import { clearLift, rememberLift } from '../features/dive/diveMotion'
+import { readClock } from '../lib/clock'
+import { canAnimate } from '../lib/motion/reducedMotion'
 import { FigButton } from './FigButton'
 import { SelectionFrame } from './SelectionFrame'
 import { Timer } from './Timer'
+import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 
 const SNAP_BACK_MS = 260
 /** Resting offset of the picked-up answer (matches the end of the answer-pickup keyframes). */
@@ -17,15 +21,14 @@ interface AnswerInputProps {
   pending: boolean
   /** The clock ran out: the box deselects while the round finishes. */
   expired?: boolean
-  /** 1 → 0 over the answering window. */
-  fractionLeft: number
+  prompt: DivePrompt | null
   onSubmit: (answer: string) => void
 }
 
 type Lift = { text: string; returning: boolean }
 
 /** Oscar's bottom nav (108:12991): timer, answer box with selection handles, time bar, ENTER. */
-export function AnswerInput({ resetKey, disabled, checking, seconds, pending, expired = false, fractionLeft, onSubmit }: AnswerInputProps) {
+export function AnswerInput({ resetKey, disabled, checking, seconds, pending, expired = false, prompt, onSubmit }: AnswerInputProps) {
   const [value, setValue] = useState('')
   const [lift, setLift] = useState<Lift | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -112,12 +115,7 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
             </span>
           ) : null}
         </SelectionFrame>
-        <div className="h-[5px] w-full overflow-hidden rounded-[20px] bg-line" aria-hidden>
-          <div
-            className={'answer-box__time h-full w-full origin-left rounded-[20px] transition-[transform,background-color] duration-100 ease-linear ' + (urgent ? 'bg-[#f24e1e]' : 'bg-mute')}
-            style={{ transform: 'scaleX(' + Math.max(0, Math.min(1, fractionLeft)) + ')' }}
-          />
-        </div>
+        <AnswerTimeBar prompt={prompt} pending={pending} expired={expired} urgent={urgent} />
       </div>
       <FigButton type="submit" icon="enter" disabled={disabled} className="shrink-0 max-[359px]:col-start-2 max-[359px]:justify-self-end">
         {checking ? 'Wait' : 'Enter'}
@@ -125,3 +123,82 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
     </form>
   )
 }
+
+const FALLBACK_TIME_BAR_MS = 100
+
+function scaleBar(fraction: number): string {
+  return `scaleX(${fraction})`
+}
+
+/** The bar runs against the same deadline as the digits without rendering React on every step. */
+const AnswerTimeBar = memo(function AnswerTimeBar({
+  prompt,
+  pending,
+  expired,
+  urgent,
+}: Pick<AnswerInputProps, 'prompt' | 'pending'> & { expired: boolean; urgent: boolean }) {
+  const barRef = useRef<HTMLDivElement>(null)
+  const reduced = usePrefersReducedMotion()
+
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    if (pending || expired || !prompt) {
+      bar.style.transform = scaleBar(expired ? 0 : 1)
+      return
+    }
+
+    const { clockStartsAtMs, deadlineMs } = prompt
+    let animation: Animation | undefined
+    let timer: number | undefined
+    const stop = () => {
+      window.clearTimeout(timer)
+      animation?.cancel()
+      animation = undefined
+    }
+    const animate = canAnimate(bar) && !reduced
+    // The fallback keeps the old CSS smoothing. WAAPI owns transform in the normal path.
+    bar.style.transitionProperty = animate ? 'background-color' : ''
+
+    const read = () => readClock(Date.now(), clockStartsAtMs, deadlineMs)
+
+    const step = (reading = read()) => {
+      bar.style.transform = scaleBar(reading.fractionLeft)
+      if (reading.remainingMs > 0 && !document.hidden) {
+        timer = window.setTimeout(step, Math.min(FALLBACK_TIME_BAR_MS, reading.remainingMs))
+      }
+    }
+
+    const sync = () => {
+      stop()
+      const reading = read()
+      if (animate && reading.phase === 'answering' && !document.hidden) {
+        bar.style.transform = scaleBar(0)
+        animation = bar.animate(
+          [{ transform: scaleBar(reading.fractionLeft) }, { transform: scaleBar(0) }],
+          { duration: reading.remainingMs, easing: 'linear', fill: 'both' },
+        )
+      } else {
+        step(reading)
+      }
+    }
+
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    window.addEventListener('pageshow', sync)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', sync)
+      window.removeEventListener('pageshow', sync)
+    }
+  }, [prompt, pending, expired, reduced])
+
+  return (
+    <div className="h-[5px] w-full overflow-hidden rounded-[20px] bg-line" aria-hidden>
+      <div
+        ref={barRef}
+        className={'answer-box__time h-full w-full origin-left rounded-[20px] transition-[transform,background-color] duration-100 ease-linear ' + (urgent ? 'bg-[#f24e1e]' : 'bg-mute')}
+      />
+    </div>
+  )
+})

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { supportedEasing } from '../lib/motion/easing'
 import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 
 interface DiveTotalProps {
@@ -25,7 +26,7 @@ export function DiveTotal({ value, format, duration }: DiveTotalProps) {
     }))
     const animation = visual.current.animate(frames, {
       duration,
-      easing: 'linear(0, 0.035 19%, 0.4 49%, 0.85 75%, 1 94%, 1)',
+      easing: supportedEasing('linear(0, 0.035 19%, 0.4 49%, 0.85 75%, 1 94%, 1)', 'cubic-bezier(0.45, 0, 0.2, 1)'),
     })
     return () => animation.cancel()
   }, [value, format, duration, reducedMotion])

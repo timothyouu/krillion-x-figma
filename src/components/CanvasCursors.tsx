@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useState, type CSSProperties } from 'react'
 import { CREW, type CrewMember } from '../lib/crew'
 import type { TierKey } from '../lib/types'
 import { HighFiveHand } from './HighFiveHand'
@@ -23,7 +23,7 @@ interface CanvasCursorsProps {
   aside?: boolean
 }
 
-export function CanvasCursors({ scene, layout, reaction, aside = false }: CanvasCursorsProps) {
+export const CanvasCursors = memo(function CanvasCursors({ scene, layout, reaction, aside = false }: CanvasCursorsProps) {
   const [expiredReaction, setExpiredReaction] = useState('')
   const reactionId = reaction?.id
   const [hidden, setHidden] = useState(() => document.hidden)
@@ -46,6 +46,7 @@ export function CanvasCursors({ scene, layout, reaction, aside = false }: Canvas
       className={'canvas-cursors canvas-cursors--' + layout + ' canvas-cursors--' + scene}
       data-paused={hidden}
       data-aside={aside || undefined}
+      data-no-echo={reaction?.kind === 'no-echo' && reactionId !== expiredReaction ? true : undefined}
     >
       {lanes.map(({ side, people }, index) => (
         <div key={side} className={'canvas-cursors__lane canvas-cursors__lane--' + side}>
@@ -54,7 +55,14 @@ export function CanvasCursors({ scene, layout, reaction, aside = false }: Canvas
       ))}
     </div>
   )
-}
+}, (previous, next) => (
+  previous.scene === next.scene &&
+  previous.layout === next.layout &&
+  previous.aside === next.aside &&
+  previous.reaction?.id === next.reaction?.id &&
+  previous.reaction?.kind === next.reaction?.kind &&
+  previous.reaction?.tier === next.reaction?.tier
+))
 
 function randomBetween(min: number, max: number) {
   return min + Math.random() * (max - min)
@@ -77,7 +85,7 @@ function flightStyle(): CSSProperties {
   } as CSSProperties
 }
 
-function RoamingCursor({ people, reaction }: { people: readonly CrewMember[]; reaction?: CursorReaction }) {
+const RoamingCursor = memo(function RoamingCursor({ people, reaction }: { people: readonly CrewMember[]; reaction?: CursorReaction }) {
   const [flight, setFlight] = useState(() => ({
     step: Math.floor(Math.random() * people.length),
     style: flightStyle(),
@@ -112,4 +120,4 @@ function RoamingCursor({ people, reaction }: { people: readonly CrewMember[]; re
       ) : null}
     </div>
   )
-}
+})
