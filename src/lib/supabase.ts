@@ -8,7 +8,8 @@ export function getSupabase(): SupabaseClient | null {
   if (!appConfig.ok) return null
   if (!client) {
     client = createClient(appConfig.config.supabaseUrl, appConfig.config.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'figillion-auth' },
+      // Supabase scopes its default session storage key to the project.
+      auth: { persistSession: true, autoRefreshToken: true },
     })
   }
   return client
