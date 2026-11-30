@@ -1,6 +1,8 @@
 # Figillion: Supabase setup (for Chris)
 
-This is everything needed to get the backend ready for a playable game **today (Nov 24)**, then for Ankita's real content and Dec 8. The full design is in [specs.md](specs.md) (sections 4, 5 and 9).
+Use this guide to verify the hosted game, set up a fresh backend, and prepare the event. The full design is in [specs.md](specs.md) (sections 4, 5 and 9).
+
+Vercel Production uses Chris's team Supabase project with `VITE_GAME_SLUG=practice`. Vercel Preview uses `figillion-test`. Both projects should use the merged gameplay migrations and the same repository `practice` seed. Keep separate preview fixtures in the test project.
 
 Start with [`supabase/migrations/20261124000000_figillion_init.sql`](supabase/migrations/20261124000000_figillion_init.sql) and apply the follow-up migrations in section 3. Then switch on anonymous sign-ins and send Timothy the two values in section 5. Review the SQL before running it. Tell Timothy about any changes so the spec stays in sync.
 
@@ -29,7 +31,7 @@ Pick one:
 **Option A: SQL Editor (no tools needed)**
 1. Open **SQL Editor → New query**.
 2. On a fresh project, run the [initial migration](supabase/migrations/20261124000000_figillion_init.sql), then the [answer-window migration](supabase/migrations/20261125025004_enforce_prompt_answer_window.sql), then the [game-close migration](supabase/migrations/20261126041750_finish_dives_when_game_closes.sql). On an existing project, apply the pending migrations only, in that order.
-3. For a fresh practice database, paste [`supabase/seed.sql`](supabase/seed.sql) and **Run**. It creates the `practice` game with 5 generic prompts and returns a summary like `{"game": "practice", "rounds": [...]}`.
+3. Seed an empty practice board only. [`supabase/seed.sql`](supabase/seed.sql) creates five generic prompts and 52 answers. It uses a forced import, which replaces practice prompts and resets existing practice progress. On a populated board, verify the existing content instead.
 
 **Option B: Supabase CLI**
 ```bash
@@ -37,6 +39,8 @@ supabase link --project-ref <project-ref>
 supabase db push                 # applies supabase/migrations
 psql "<connection string>" -f supabase/seed.sql  # fresh practice database only
 ```
+
+Use `db push` when the remote migration history matches the repository versions. For hosted projects updated through the SQL Editor or a different migration history, verify the deployed functions first and run only the pending SQL. The game-close migration installs `private.finalize_game` and makes `get_catch` raise `catch_locked` while anyone can still score.
 
 What it creates:
 
@@ -61,12 +65,18 @@ After deploying both parts, play a fresh `practice` dive. Confirm that the count
 In the SQL Editor:
 
 ```sql
--- Practice content loaded
-select g.slug, p.round, p.text, count(a.*) as answers
-from private.prompts p
-join public.games g on g.id = p.game_id
-left join private.accepted_answers a on a.prompt_id = p.id
-group by 1, 2, 3 order by 2;
+-- Practice parity: both projects should return the same settings, counts, and fingerprints.
+select g.round_count, g.prompt_seconds, g.countdown_seconds,
+       count(distinct p.id) as prompts, count(a.id) as answers,
+       md5(jsonb_agg(distinct jsonb_build_array(p.round, p.theme, p.text)
+                    order by jsonb_build_array(p.round, p.theme, p.text))::text) as prompt_hash,
+       md5(jsonb_agg(jsonb_build_array(p.round, a.answer, a.aliases, a.tier, a.fun_fact)
+                    order by p.round, a.answer, a.tier, a.aliases::text, a.fun_fact)::text) as answer_hash
+from public.games g
+join private.prompts p on p.game_id = g.id
+join private.accepted_answers a on a.prompt_id = p.id
+where g.slug = 'practice'
+group by g.id;
 
 -- Leaderboard works
 select public.get_leaderboard('practice');
@@ -85,7 +95,9 @@ curl -X POST "$SUPABASE_URL/rest/v1/rpc/get_leaderboard" -H "apikey: $ANON_KEY" 
      -H "Content-Type: application/json" -d '{"p_game_slug":"practice"}'
 ```
 
-Also check **Advisors → Security** in the dashboard and send Timothy anything it flags.
+Expect five rounds, 25 seconds per round, a three-second countdown, five prompts, and 52 answers. The public leaderboard should work without signing in. Test with both the `anon` and `authenticated` roles to confirm that the private schema and both import tables are inaccessible. The gameplay RPCs are available to signed-in players, including anonymous sign-ins. Personal results are available when the dive ends, and the Catch unlocks after the game closes and the final scoring window ends.
+
+Review **Advisors → Security**. The gameplay RPCs intentionally use `SECURITY DEFINER`; verify their grants and player checks before changing them.
 
 ## 5. Send Timothy these two values
 
@@ -95,6 +107,9 @@ From **Project Settings → API Keys** (and the project URL on the project's hom
 |---|---|---|
 | Project URL | `https://<ref>.supabase.co` | `VITE_SUPABASE_URL` in `.env.local` and Vercel |
 | Publishable key (or legacy **anon** key) | `sb_publishable_…` or a long `eyJ…` JWT | `VITE_SUPABASE_ANON_KEY` in `.env.local` and Vercel |
+| Game slug | `practice` during verification, `midyear-2026` on event cutover | `VITE_GAME_SLUG` in Vercel |
+
+After editing Vercel variables, wait for a new deployment. Check that the deployed page loads the intended game in both a fresh and a returning browser. The variables are baked into the frontend build.
 
 Send them in a **DM to Timothy**, not a shared channel. They end up in the public JS bundle anyway, but there's no reason to post them around.
 
@@ -102,15 +117,18 @@ Send them in a **DM to Timothy**, not a shared channel. They end up in the publi
 
 Optional: invite Timothy to the project with a **Developer** role so he can read logs and run test queries. That way he doesn't need any keys beyond the two above.
 
-## 6. Create the real game (when Ankita's content is ready)
+## 6. Create the event game
 
 ```sql
 insert into public.games (slug, title, opens_at, closes_at)
 values ('midyear-2026', 'Figillion · Midyear All Hands',
-        '2026-12-08 00:00:00-08', '2026-12-09 00:00:00-08');   -- OPEN: real window TBD
+        '2026-12-08 00:00:00-08', '2026-12-09 00:00:00-08')
+on conflict (slug) do nothing;  -- The event window is provisional.
 ```
 
-Change the window any time (e.g. to open it early for a test, or extend it on the day):
+The dates above are provisional. Confirm the actual opening and closing time before making the event game public. Once the content and window are verified, switch Production to `VITE_GAME_SLUG=midyear-2026` and redeploy.
+
+To change the window for an approved test or extend it on the day:
 
 ```sql
 update public.games set opens_at = now(), closes_at = now() + interval '2 hours'
@@ -119,7 +137,7 @@ where slug = 'midyear-2026';
 
 ## 7. Import Ankita's questions
 
-Ankita keeps the real content in a **private Google Sheet** with two tabs. The header row must match these column names exactly:
+Use the approved questions and answers to prepare two tabs in a private Google Sheet. The header row must match these column names exactly:
 
 **Tab `prompts`**
 
@@ -145,8 +163,8 @@ Steps:
    ```sql
    select private.publish_import('midyear-2026');
    ```
-   - On success it moves the rows into the private tables, clears the import tables, and returns a summary with answer counts per round and tier.
-   - On failure it changes nothing and lists every problem: missing rounds, unknown tiers, a round with no figlion, or one alias that matches two answers. Fix the sheet, clear the import tables (`delete from public.import_answers; delete from public.import_prompts;`), and import again.
+   - On success it moves the rows into the private tables, clears that game's staged rows, and returns a summary with answer counts per round and tier.
+   - On failure it changes nothing and lists every problem: missing rounds, unknown tiers, a round with no figlion, or one alias that matches two answers. Fix the sheet, review the staged row counts, and clear only the approved game's staged rows before retrying.
 4. Delete the CSV files from your Downloads folder.
 
 Re-importing after people have played needs `select private.publish_import('midyear-2026', p_force => true);`, which **resets everyone's progress for that game**. Don't do that on Dec 8.
@@ -155,7 +173,7 @@ Re-importing after people have played needs `select private.publish_import('midy
 
 ### Before the window opens: clear test content
 
-Testing leaves rows behind. Run this once after the last dry run and before the real window opens. Each statement touches only what it names, and the prompts and answers for `midyear-2026` stay.
+Run these cleanup steps only after the last dry run, after confirming the named rows are disposable. The `midyear-2026` prompts and answers stay in place.
 
 ```sql
 -- 1. The temporary Figma sample game, if it was ever loaded here. Cascades its prompts, answers and players.
@@ -166,9 +184,9 @@ delete from private.players p
 using public.games g
 where g.id = p.game_id and g.slug = 'midyear-2026';
 
--- 3. Leftover CSV landing rows from any import.
-delete from public.import_answers;
-delete from public.import_prompts;
+-- 3. Leftover CSV staging rows for this event only.
+delete from public.import_answers where game_slug = 'midyear-2026';
+delete from public.import_prompts where game_slug = 'midyear-2026';
 
 -- 4. Check: expect midyear-2026 with 5 prompts and 0 players, plus practice.
 select g.slug,
@@ -232,7 +250,7 @@ The RPCs raise these exact messages; Timothy's UI maps them to screens or toasts
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/smoke.sql
 ```
 
-For the timer fix specifically, run [the answer-window regression test](supabase/tests/answer_window.sql) on the local practice seed after applying both migrations. It rolls back its test data and prints `ANSWER WINDOW CHECKS PASSED`. It checks prompt redaction during a preserved countdown, a fixed 25-second window, deadline reuse, rejection outside the window, and normal scoring inside it.
+Run [the answer-window regression test](supabase/tests/answer_window.sql) on the local practice seed after applying all migrations. It rolls back its test data and prints `ANSWER WINDOW CHECKS PASSED`. It checks prompt redaction during a preserved countdown, a fixed 25-second window, deadline reuse, rejection outside the window, and normal scoring inside it.
 
 ```bash
 docker exec -i supabase_db_figillion psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/answer_window.sql
@@ -258,14 +276,18 @@ Build the frontend with `VITE_GAME_SLUG=close-browser`, `VITE_SUPABASE_URL=http:
 
 The test completes a full dive, closes the fixture while two other players are answering, and checks refresh, scoring, timeout, Catch unlock, and leaderboard order. Start with a fresh fixture for each run.
 
+Run `smoke.sql`, `e2e-api.mjs`, and the close-game browser test on disposable data. They create test users or scores, and the browser test closes its fixture. For a hosted regression check without leaving test scores, use a unique fixture in a transaction that rolls back.
+
 ## Checklist
 
 - [ ] Project created; DB password in your password manager
 - [ ] Anonymous sign-ins on; anonymous rate limit raised
-- [ ] Migration and `seed.sql` run
+- [ ] Current migrations verified on Production and Preview
+- [ ] Practice settings and content fingerprints match
 - [ ] Lock-down checks in section 4 pass
 - [ ] Project URL + publishable/anon key DM'd to Timothy (nothing else)
 - [ ] (Optional) Timothy invited as Developer
-- [ ] `midyear-2026` game row created once the window is decided
-- [ ] Ankita's content imported with `publish_import` (by Dec 3)
+- [ ] `midyear-2026` game row created and final window confirmed
+- [ ] Approved event content imported and verified with `publish_import`
+- [ ] Production event slug changed and redeployed at cutover
 - [ ] Test content cleared (section 8) after the last dry run
