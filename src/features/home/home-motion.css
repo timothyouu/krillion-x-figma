@@ -68,10 +68,79 @@
   user-select: none;
 }
 
-.home-tray-stamp[aria-pressed='true'] {
+.home-stamp-toggle[data-active] {
   background: var(--color-select-ice);
-  outline: 1px solid var(--color-select);
-  outline-offset: -1px;
+  color: var(--color-select-deep);
+}
+
+.home-stamp-shortcut {
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--color-paper);
+  color: var(--color-ink-soft);
+  font-size: 11px;
+}
+
+.home-stamp-picker,
+.home-stamp-hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 8px;
+  background: var(--color-paper);
+  box-shadow: 0 3px 14px rgb(32 38 52 / 0.15);
+}
+
+.home-stamp-picker {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+}
+
+.home-stamp-hint {
+  margin: 0;
+  padding: 7px 10px;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.home-stamp-touch-hint {
+  display: none;
+}
+
+[data-home-stamping] {
+  cursor: crosshair;
+}
+
+[data-home-stamping] :is(button, a) {
+  cursor: pointer;
+}
+
+[data-home-stamping] :is(input, textarea, [contenteditable]) {
+  cursor: text;
+}
+
+@media (min-width: 768px) {
+  .home-stamp-picker,
+  .home-stamp-hint {
+    left: 0;
+    translate: none;
+  }
+}
+
+@media (hover: none) {
+  .home-stamp-touch-hint {
+    display: inline;
+  }
+
+  .home-stamp-mouse-hint,
+  .home-stamp-shortcut {
+    display: none;
+  }
 }
 
 .home-sticker-ghost {
@@ -91,6 +160,24 @@
 .home-sticker-ghost__art[data-lifted] {
   transform: rotate(-8deg) scale(1.1);
   filter: drop-shadow(0 10px 10px rgb(32 38 52 / 0.24));
+}
+
+.home-stamp-preview {
+  visibility: hidden;
+  opacity: 0.74;
+}
+
+.home-stamp-preview[data-visible] {
+  visibility: visible;
+}
+
+.home-stamp-preview[data-growing] {
+  opacity: 1;
+}
+
+.home-stamp-preview[data-growing] img {
+  scale: var(--stamp-growth);
+  transition: scale var(--stamp-grow-duration) linear var(--stamp-grow-delay);
 }
 
 /* ---------- High-five keepsake ---------- */
@@ -125,6 +212,10 @@
 /* index.css strips every animation in reduced motion; these keep a stationary fade so a placed
    stamp and the keepsake still register, with no scale or movement. */
 @media (prefers-reduced-motion: reduce) {
+  .home-stamp-preview[data-growing] img {
+    scale: 1;
+  }
+
   .home-sticker img {
     animation: home-fade-in 150ms ease-out !important;
   }

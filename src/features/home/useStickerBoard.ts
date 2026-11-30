@@ -26,7 +26,7 @@ export type HomeSticker = PlacedSticker<TrayKind>
 export interface StickerBoard {
   stickers: HomeSticker[]
   /** Places a stamp near a viewport point. Returns false when the point is off the board or nothing is clear. */
-  placeAt: (kind: TrayKind, clientX: number, clientY: number) => boolean
+  placeAt: (kind: TrayKind, clientX: number, clientY: number, size?: number) => boolean
   placeInNextSlot: (kind: TrayKind) => boolean
   clear: () => void
 }
@@ -56,20 +56,20 @@ let nextId = 0
 export function useStickerBoard(mainRef: RefObject<HTMLElement | null>, paused = false): StickerBoard {
   const [stickers, setStickers] = useState<HomeSticker[]>([])
 
-  const commit = useCallback((kind: TrayKind, point: Pt, area: Area) => {
+  const commit = useCallback((kind: TrayKind, point: Pt, area: Area, size = STICKER_SIZE) => {
     const id = ++nextId
-    setStickers((list) => addSticker(list, { id, kind, rotate: tiltFor(id), ...toFraction(point, area) }))
+    setStickers((list) => addSticker(list, { id, kind, size, rotate: tiltFor(id), ...toFraction(point, area) }))
   }, [])
 
-  const placeAt = useCallback((kind: TrayKind, clientX: number, clientY: number) => {
+  const placeAt = useCallback((kind: TrayKind, clientX: number, clientY: number, size = STICKER_SIZE) => {
     const main = mainRef.current
     if (!main) return false
     const area = measureArea(main)
     const point = { x: clientX - area.rect.left, y: clientY - area.rect.top }
     if (point.x < 0 || point.y < 0 || point.x > area.width || point.y > area.height) return false
-    const spot = findClearSpot(point, area.obstacles, area, { radius: STICKER_SIZE / 2 })
+    const spot = findClearSpot(point, area.obstacles, area, { radius: size / 2 })
     if (!spot) return false
-    commit(kind, spot, area)
+    commit(kind, spot, area, size)
     return true
   }, [commit, mainRef])
 
@@ -100,7 +100,7 @@ export function useStickerBoard(mainRef: RefObject<HTMLElement | null>, paused =
       const next: HomeSticker[] = []
       for (const sticker of list) {
         const point = fromFraction(sticker, area)
-        const spot = findClearSpot(point, area.obstacles, area, { radius: STICKER_SIZE / 2 })
+        const spot = findClearSpot(point, area.obstacles, area, { radius: (sticker.size ?? STICKER_SIZE) / 2 })
         if (!spot) {
           changed = true
         } else if (Math.abs(spot.x - point.x) > 0.5 || Math.abs(spot.y - point.y) > 0.5) {
