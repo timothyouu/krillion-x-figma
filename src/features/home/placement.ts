@@ -19,6 +19,7 @@ export interface PlacedSticker<K extends string = string> {
   fx: number
   fy: number
   rotate: number
+  size?: number
 }
 
 export const MAX_STICKERS = 8
