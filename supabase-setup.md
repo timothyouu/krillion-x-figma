@@ -2,7 +2,17 @@
 
 Use this guide to verify the hosted game, set up a fresh backend, and prepare the event. The full design is in [specs.md](specs.md) (sections 4, 5 and 9).
 
-Vercel Production uses Chris's team Supabase project with `VITE_GAME_SLUG=practice`. Vercel Preview uses `figillion-test`. Both projects should use the merged gameplay migrations and the same repository `practice` seed. Keep separate preview fixtures in the test project.
+Vercel Production uses Chris's team Supabase project. Vercel Preview uses `figillion-test`. Both projects should use the merged gameplay migrations and the same repository `practice` seed.
+
+### Which board the site shows
+
+| Slug | Content and use |
+|---|---|
+| `practice` | Generic smoke-test board from the repository seed, with five prompts and 52 accepted answers. |
+| `figma-sample-local` | Temporary Figma practice board copied from `figillion-test` to Chris's project, with five prompts and 64 accepted answers. Production was switched to this board for the Nov 30 rehearsal. |
+| `midyear-2026` | All Hands board. Import the approved questions separately and verify the event window before switching Production. |
+
+Figma branding appears on every board. To check which questions a deployment serves, check its `VITE_GAME_SLUG`. Each board has its own questions, scores, and leaderboard.
 
 Start with [`supabase/migrations/20261124000000_figillion_init.sql`](supabase/migrations/20261124000000_figillion_init.sql) and apply the follow-up migrations in section 3. Then switch on anonymous sign-ins and send Timothy the two values in section 5. Review the SQL before running it. Tell Timothy about any changes so the spec stays in sync.
 
@@ -107,9 +117,9 @@ From **Project Settings → API Keys** (and the project URL on the project's hom
 |---|---|---|
 | Project URL | `https://<ref>.supabase.co` | `VITE_SUPABASE_URL` in `.env.local` and Vercel |
 | Publishable key (or legacy **anon** key) | `sb_publishable_…` or a long `eyJ…` JWT | `VITE_SUPABASE_ANON_KEY` in `.env.local` and Vercel |
-| Game slug | `practice` during verification, `midyear-2026` on event cutover | `VITE_GAME_SLUG` in Vercel |
+| Game slug | `practice` for generic smoke tests, `figma-sample-local` for the Figma rehearsal, `midyear-2026` on event cutover | `VITE_GAME_SLUG` in Vercel |
 
-After editing Vercel variables, wait for a new deployment. Check that the deployed page loads the intended game in both a fresh and a returning browser. The variables are baked into the frontend build.
+After editing Vercel variables, redeploy. Check that the deployed page loads the intended game in both a fresh and a returning browser. The variables are baked into the frontend build, so already-open tabs pick up the change on reload. Live scores and game state continue to refresh from Supabase within the open page.
 
 Send them in a **DM to Timothy**, not a shared channel. They end up in the public JS bundle anyway, but there's no reason to post them around.
 
@@ -173,7 +183,7 @@ Re-importing after people have played needs `select private.publish_import('midy
 
 ### Before the window opens: clear test content
 
-Run these cleanup steps only after the last dry run, after confirming the named rows are disposable. The `midyear-2026` prompts and answers stay in place.
+Run these cleanup steps only after the last dry run, after confirming the named rows are disposable. Before deleting `figma-sample-local`, verify Production serves `midyear-2026` (or `practice` if the event board is still being prepared). The `midyear-2026` prompts and answers stay in place.
 
 ```sql
 -- 1. The temporary Figma sample game, if it was ever loaded here. Cascades its prompts, answers and players.
@@ -196,13 +206,13 @@ from public.games g
 order by g.slug;
 ```
 
-Keep `practice`: it's the smoke test on the production site and has its own leaderboard. If you'd rather nobody wanders into it on the day, close it with `update public.games set closes_at = now() where slug = 'practice';`.
+Keep `practice` for smoke tests. It has its own leaderboard. If you'd rather nobody wanders into it on the day, close it with `update public.games set closes_at = now() where slug = 'practice';`.
 
 Nothing in GitHub needs cleaning. The repo only ever holds the generic practice seed; local test content lives in the git-ignored `supabase/seed/` folder and in local databases.
 
 ### On the day
 
-- Set the window (section 6) a day ahead, and test with `practice` on the production site.
+- Set the window (section 6) a day ahead. Finish the rehearsal before switching Production to `midyear-2026`, then verify the deployed site serves the event board.
 - Watch: **Database → Query Performance** and **Logs → Postgres** for errors. Useful live counts:
   ```sql
   select count(*) filter (where finished_at is null) as diving,
