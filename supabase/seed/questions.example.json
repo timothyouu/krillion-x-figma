@@ -12,7 +12,7 @@
         { "answer": "Magenta", "aliases": [], "tier": "uncommon" },
         { "answer": "Cerulean", "aliases": [], "tier": "rare" },
         { "answer": "Vermilion", "aliases": ["vermillion"], "tier": "deep_cut" },
-        { "answer": "Falu red", "aliases": ["falun red"], "tier": "figlion",
+        { "answer": "Falu red", "aliases": ["falun red"], "tier": "figillion",
           "fun_fact": "A deep red paint made from copper mine waste in Falun, Sweden." }
       ]
     }

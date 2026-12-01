@@ -87,22 +87,35 @@ export function startPrompt(gameSlug: string, round: number): Promise<Timed<Star
   return callRpc('start_prompt', { p_game_slug: gameSlug, p_round: round })
 }
 
-export function submitAnswer(gameSlug: string, round: number, answer: string): Promise<Timed<SubmitResponse>> {
-  return callRpc('submit_answer', { p_game_slug: gameSlug, p_round: round, p_answer: answer })
+// The frontend can be deployed before the database tier migration.
+function normalizeLegacyTier(row: { tier?: unknown; tier_label?: string | null }): void {
+  if (row.tier === 'figlion') {
+    row.tier = 'figillion'
+    row.tier_label = 'Figillion'
+  }
+}
+
+export async function submitAnswer(gameSlug: string, round: number, answer: string): Promise<Timed<SubmitResponse>> {
+  const response = await callRpc<SubmitResponse>('submit_answer', { p_game_slug: gameSlug, p_round: round, p_answer: answer })
+  if (response.data.accepted) normalizeLegacyTier(response.data)
+  return response
 }
 
 export async function finishPrompt(gameSlug: string, round: number): Promise<RoundResolvedResponse> {
   const { data } = await callRpc<RoundResolvedResponse>('finish_prompt', { p_game_slug: gameSlug, p_round: round })
+  normalizeLegacyTier(data)
   return data
 }
 
 export async function getResults(gameSlug: string): Promise<ResultsResponse> {
   const { data } = await callRpc<ResultsResponse>('get_results', { p_game_slug: gameSlug })
+  data.rounds.forEach(normalizeLegacyTier)
   return data
 }
 
 export async function getCatch(gameSlug: string): Promise<CatchResponse> {
   const { data } = await callRpc<CatchResponse>('get_catch', { p_game_slug: gameSlug })
+  data.rounds.forEach(round => round.answers?.forEach(normalizeLegacyTier))
   return data
 }
 

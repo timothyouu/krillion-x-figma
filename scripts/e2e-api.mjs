@@ -24,7 +24,7 @@ const ROUNDS = [
   { wrong: 'kiw', typo: 'Dragonfruit', tier: 'overplayed', points: 15 },
   { timeout: true },
   { wrong: null, typo: 'go', tier: 'uncommon', points: 30 },
-  { wrong: null, typo: 'Friendster', tier: 'figlion', points: 100 },
+  { wrong: null, typo: 'Friendster', tier: 'figillion', points: 100 },
 ];
 const PROMPT_TEXTS = [
   'Name a color',

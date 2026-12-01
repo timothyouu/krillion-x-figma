@@ -9,7 +9,7 @@ describe('tiers', () => {
       ['uncommon', 30],
       ['rare', 60],
       ['deep_cut', 85],
-      ['figlion', 100],
+      ['figillion', 100],
     ])
   })
 
@@ -21,8 +21,8 @@ describe('tiers', () => {
     expect(isTierKey('deep_cut')).toBe(true)
     expect(isTierKey('no_echo')).toBe(false)
     expect(isTierKey(null)).toBe(false)
-    expect(getTier('figlion').label).toBe('Figillion')
-    expect(getTier('figlion').word).toBe('figillion')
+    expect(getTier('figillion').label).toBe('Figillion')
+    expect(getTier('figillion').word).toBe('figillion')
   })
 })
 
@@ -51,8 +51,8 @@ describe('rankTitle (The Bearing)', () => {
     [250, 'rare'],
     [251, 'deep_cut'],
     [320, 'deep_cut'],
-    [321, 'figlion'],
-    [500, 'figlion'],
+    [321, 'figillion'],
+    [500, 'figillion'],
   ])('score %i is %s', (score, tier) => {
     expect(rankTitle(score).tier).toBe(tier)
   })

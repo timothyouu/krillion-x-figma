@@ -49,7 +49,7 @@ Each tier is a **stamp plus a lowercase word-mark** (Oscar's assets section), ne
 | uncommon | 30 | 300 px | Thumbs up | `#14ae5c` |
 | rare | 60 | 600 px | Heart | `#ff7262` |
 | deep cut | 85 | 850 px | +1 | `#9747ff` |
-| figillion (key `figlion`) | 100 | 1,000 px | Star | `#ffc700` |
+| figillion (key `figillion`) | 100 | 1,000 px | Star | `#ffc700` |
 | not on the board (rejection, not a tier) | 0 | | Thumbs down | `#0d99ff` |
 
 Overplayed uses two copies of the FigPal Cursor from Oscar’s assets, with an orange fill and a white sticker outline.
