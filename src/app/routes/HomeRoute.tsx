@@ -12,6 +12,7 @@ import { Stamp } from '../../components/Stamp'
 import { LoadingScreen } from '../../components/StatusPanel'
 import { ensureSession, getMyProgress, joinGame } from '../../lib/api'
 import { describeError, toApiError, type ApiErrorCode } from '../../lib/errors'
+import { HomeCredits } from '../../features/home/HomeCredits'
 import { HighFiveKeepsakeStar, useHighFiveKeepsake } from '../../features/home/HighFiveKeepsake'
 import { StickerLayer, StickerTray } from '../../features/home/StickerTray'
 import { HANDOFF_ART_CLASS, useFigPalHandoff } from '../../features/home/useFigPalHandoff'
@@ -125,7 +126,8 @@ export function HomeRoute() {
       <StickerLayer stickers={stickers.stickers} hidden={pickerOpen} />
       <HighFiveKeepsakeStar keepsake={keepsake} />
       {!pickerOpen ? (
-        <nav data-stamp-avoid="" aria-label="Board navigation" className="absolute right-4 top-2 z-20 flex sm:right-8 sm:top-4">
+        <nav data-stamp-avoid="" aria-label="Board navigation" className="absolute right-4 top-2 z-20 flex items-center gap-2 sm:right-8 sm:top-4">
+          <HomeCredits />
           <BoardLink to="/leaderboard" live>Leaderboard</BoardLink>
         </nav>
       ) : null}
