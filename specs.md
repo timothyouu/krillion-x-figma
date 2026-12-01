@@ -82,7 +82,7 @@ I played a full Unlimited dive on krillion.io in Chrome and read the official ho
 
 1. Normalize input and every answer/alias: lowercase, trim, collapse whitespace, strip punctuation, unify `⌘`/`cmd`/`command`, `ctrl`/`control`, `opt`/`option`/`alt`, and `+`/space separators.
 2. Exact match on normalized answer or any alias.
-3. Otherwise, check common formatting and short-name variants before applying typo correction. Text keys of at least five characters can match one edit or adjacent letter swap. Keys of at least twelve characters can match two edits when the initial matches. Shortcut key combinations and digits must match. Only a unique best match scores.
+3. Otherwise, check common formatting and short-name variants before applying typo correction. Text keys of at least five characters can match one edit or adjacent letter swap. Keys of at least twelve characters can match two edits when the initial matches. Shortcut key combinations and digits must match. An explicit Figma prefix can break a tie between equally close names. Shirt and shorts identify distinct items. Only a unique best match scores.
 4. A correction is shown beside the answer form before scoring. Confirm the suggestion or edit the input while the original deadline runs. Exact normalized names and aliases score immediately.
 5. No match → `no echo`, nothing stored as a score, player may retry.
 

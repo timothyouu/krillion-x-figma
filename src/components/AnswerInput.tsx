@@ -129,22 +129,16 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
           type="submit"
           icon={correction ? 'none' : 'enter'}
           disabled={disabled}
-          className={'shrink-0 max-[359px]:col-start-2 max-[359px]:justify-self-end' + (correction ? ' text-ink! max-sm:text-[16px]!' : '')}
+          className={'shrink-0 max-[359px]:col-start-2 max-[359px]:justify-self-end' + (correction ? ' min-h-11 text-ink! max-sm:text-[16px]!' : '')}
         >
           {checking ? 'Wait' : correction ? 'Confirm' : 'Enter'}
         </FigButton>
       </form>
       <div role="status" aria-atomic="true">
         {correction ? (
-          <div id="answer-correction" className="mt-3 grid gap-1 border border-select bg-select-ice px-3 py-2.5 text-ink sm:px-4">
-            <p className="text-[14px] font-semibold text-select-deep">Suggested correction</p>
-            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-mono text-[15px] leading-snug wrap-anywhere sm:text-[17px]">
-              <span className="min-w-0 text-ink-soft">“{correction.input}”</span>
-              <span className="text-select-deep" aria-hidden="true">→</span>
-              <strong className="min-w-0 font-semibold">{correction.suggestion}</strong>
-            </p>
-            <p className="text-[14px] leading-tight text-ink-soft">Confirm to use it, or edit your answer.</p>
-          </div>
+          <p id="answer-correction" className="mt-2.5 w-fit max-w-full rounded-sm bg-select-ice px-3 py-2 text-[14px] leading-snug wrap-anywhere text-select-deep sm:text-[15px]">
+            Did you mean <strong className="font-semibold text-ink">{correction.suggestion}</strong>?
+          </p>
         ) : null}
       </div>
     </div>

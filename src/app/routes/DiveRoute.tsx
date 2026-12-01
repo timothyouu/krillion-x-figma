@@ -170,7 +170,7 @@ export function DiveRoute() {
 
 function Hud({ state, motionDuration, measure }: { state: DiveState; motionDuration: number; measure: DepthMeasureCue | null }) {
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-3 sm:h-[60px] [@media(max-height:520px)]:h-12">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-3 sm:h-[60px] [@media(max-height:520px)]:h-12 [@media(max-width:359px)_and_(max-height:640px)]:h-12">
       <span className="relative">
         <Nametag>
           <span className="sr-only">Depth </span>

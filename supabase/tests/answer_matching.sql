@@ -18,6 +18,9 @@ join public.games g on g.id = p.game_id
 join (values
   (1, 'Figma Maple Tee (Limited Edition)', array[]::text[], 'rare'),
   (1, 'T-shirt', array['shirt'], 'common'),
+  (1, 'River Current shorts', array[]::text[], 'uncommon'),
+  (1, 'Figma Wave Tee (Classic)', array[]::text[], 'rare'),
+  (1, 'Wave Tee (Season 2)', array[]::text[], 'deep_cut'),
   (2, 'Duplicate', array['ctrl d', 'cmd d', 'dupl'], 'common'),
   (2, 'Fit view', array['shift 1'], 'rare'),
   (3, 'Étoile Institute', array['esti'], 'uncommon'),
@@ -28,6 +31,23 @@ join (values
 where g.slug = 'answer-matching-test';
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000091', true);
+do $$ begin
+  assert private.normalize_answer('⌘+') = 'cmd plus';
+  assert private.normalize_answer('+') = 'plus';
+  assert private.normalize_answer('?plus / key!') = 'plus';
+  assert private.normalize_answer('pluskey') = 'plus';
+  assert private.normalize_answer('Ctrl+−') = 'ctrl minus';
+  assert private.normalize_answer('⌘+]') = 'cmd right bracket';
+  assert private.normalize_answer('Ctrl+[') = 'ctrl left bracket';
+  assert private.normalize_answer('Shift+⌘+<') = 'shift cmd less than';
+  assert private.normalize_answer('Shift+''') = 'shift apostrophe';
+  assert private.normalize_answer('Alt+/') = 'opt slash';
+  assert private.normalize_answer('/') = 'slash key';
+  assert private.normalize_answer('⌃C') = 'ctrl c on mac';
+  assert private.normalize_answer('Ctrl+C') = 'ctrl c';
+  assert private.normalize_answer('Ctrl+=') = 'ctrl';
+end $$;
+
 set local role authenticated;
 
 do $$
@@ -39,6 +59,9 @@ begin
 
   perform public.start_prompt(game, 1);
   assert public.submit_answer(game, 1, 'maple') ->> 'reason' = 'no_echo', 'Partial name rejected';
+  assert public.submit_answer(game, 1, 'River Current shirt') ->> 'reason' = 'no_echo', 'Long names cannot overwrite an explicit apparel type';
+  assert public.submit_answer_with_preview(game, 1, 'Wave shirt', null) ->> 'reason' = 'no_echo', 'Equally close unbranded answers stay ambiguous';
+  assert public.submit_answer_with_preview(game, 1, 'Figma Wave shirt', null) ->> 'suggestion' = 'Figma Wave Tee (Classic)', 'Explicit brand resolves a spelling tie';
   assert public.submit_answer(game, 1, 'maple shorts') ->> 'reason' = 'no_echo', 'Different product type rejected';
   result := public.submit_answer(game, 1, 'the maple shrit');
   assert result ->> 'answer' = 'Figma Maple Tee (Limited Edition)', 'Short name with a typo maps to the product';
