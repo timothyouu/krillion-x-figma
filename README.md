@@ -20,7 +20,7 @@ A Figma-themed trivia game built by the Figma Campus Leader Social Team as the i
 4. Start the dev server: `npm run dev`
 
 ## Team
-Figma Campus Leader Social Team: Timothy Ou, Christian Garcia, Ankita, Srishti Jha. Graphics by Nathan and Oscar.
+Figma Campus Leader Social Team: Timothy Ou, Christian Garcia, Ankita Narayan, Srishti Jha. Graphics by Nathan Naoto Salas and Oscar Chun.
 
 ## Artwork credits
 
