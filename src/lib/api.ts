@@ -95,8 +95,13 @@ function normalizeLegacyTier(row: { tier?: unknown; tier_label?: string | null }
   }
 }
 
-export async function submitAnswer(gameSlug: string, round: number, answer: string): Promise<Timed<SubmitResponse>> {
-  const response = await callRpc<SubmitResponse>('submit_answer', { p_game_slug: gameSlug, p_round: round, p_answer: answer })
+export async function submitAnswer(gameSlug: string, round: number, answer: string, confirmedAnswer: string | null = null): Promise<Timed<SubmitResponse>> {
+  const response = await callRpc<SubmitResponse>('submit_answer_with_preview', {
+    p_game_slug: gameSlug,
+    p_round: round,
+    p_answer: answer,
+    p_confirmed_answer: confirmedAnswer,
+  })
   if (response.data.accepted) normalizeLegacyTier(response.data)
   return response
 }

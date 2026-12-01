@@ -65,7 +65,7 @@ export function DiveRoute() {
   const mainRef = useRef<HTMLElement>(null)
   const answerArea = useRef<HTMLDivElement>(null)
   const [outgoing, setOutgoing] = useState<{ state: DiveState; pose: NonNullable<ReturnType<typeof capturePanPose>> } | null>(null)
-  const { state, countdownLeft, submit, start, descend, retry } = useDive(readAutoStart(location.state))
+  const { state, countdownLeft, submit, editAnswer, start, descend, retry } = useDive(readAutoStart(location.state))
   const lastReveal = state.phase === 'reveal' && (state.reveal?.finished || state.round >= state.roundCount)
   const noEchoByErrand = useNoEchoErrand(answerArea, noEchoId(state), state.round + state.attempt)
 
@@ -159,6 +159,7 @@ export function DiveRoute() {
           reaction={reaction}
           answerArea={answerArea}
           submit={submit}
+          editAnswer={editAnswer}
           start={startPanning}
           descend={advance}
         />
@@ -217,11 +218,12 @@ interface DiveBodyProps {
   /** Wraps the no-echo line and the answer form; the no-echo errand keeps clear of it. */
   answerArea: RefObject<HTMLDivElement | null>
   submit: (answer: string) => void
+  editAnswer: () => void
   start: (event: MouseEvent<HTMLButtonElement>) => void
   descend: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
-function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit, start, descend }: DiveBodyProps) {
+function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit, editAnswer, start, descend }: DiveBodyProps) {
   const live = state.phase === 'countdown' || state.phase === 'answering' || state.phase === 'checking'
   const clock = useCountdown(state.prompt, live)
   const lastRound = state.reveal?.finished || state.round >= state.roundCount
@@ -281,7 +283,7 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit
         text={pending ? 'Panning…' : (prompt?.text ?? '')}
         subline={subline}
       />
-      <Stage slug={state.figpalSlug} descending={pending} reaction={reaction} aside={!pending} />
+      <Stage slug={state.figpalSlug} descending={pending} reaction={reaction} aside={!pending} compact={state.correction !== null} />
       <div ref={answerArea} className="flex flex-col gap-1">
         <NoEchoMessage input={state.noEcho} attempt={state.attempt} />
         <AnswerInput
@@ -292,6 +294,8 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit
           pending={pending}
           expired={state.phase === 'finishing'}
           prompt={prompt}
+          correction={state.correction}
+          onEdit={editAnswer}
           onSubmit={submit}
         />
       </div>
@@ -309,11 +313,12 @@ interface StageProps {
   descending?: boolean
   /** The timed question is up: compact cursors step out of the way of the prompt and input. */
   aside?: boolean
+  compact?: boolean
   sinkTime?: number
   sinkDepth?: number
 }
 
-const Stage = memo(function Stage({ slug, reaction, descending = false, aside = false, sinkTime = 0, sinkDepth = 0 }: StageProps) {
+const Stage = memo(function Stage({ slug, reaction, descending = false, aside = false, compact = false, sinkTime = 0, sinkDepth = 0 }: StageProps) {
   const showFigPal = useMediaQuery('(min-width: 40rem) and (min-height: 761px)', true)
   const sinking = sinkTime > 0
   const sinkStyle = sinking ? {
@@ -322,7 +327,7 @@ const Stage = memo(function Stage({ slug, reaction, descending = false, aside = 
   } as CSSProperties : undefined
 
   return (
-    <div className={'relative flex min-h-4 flex-1 items-center justify-center py-2 sm:py-4 [@media(max-height:520px)]:py-0 ' + (sinking ? 'overflow-clip' : '')}>
+    <div className={'relative flex min-h-4 flex-1 items-center justify-center [@media(max-height:520px)]:py-0 ' + (compact ? 'py-1' : 'py-2 sm:py-4') + (sinking ? ' overflow-clip' : '')}>
       <CanvasCursors scene="dive" layout="compact" reaction={reaction} aside={aside} />
       {slug && showFigPal ? (
         <div
@@ -331,7 +336,7 @@ const Stage = memo(function Stage({ slug, reaction, descending = false, aside = 
         >
           <FigPalStage
             slug={slug}
-            width={sinking ? 88 : 120}
+            width={sinking || compact ? 88 : 120}
             glow={!sinking && !descending}
             bob={!descending && !sinking}
             className={descending ? 'dive-figpal-descend' : ''}

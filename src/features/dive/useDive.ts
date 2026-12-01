@@ -16,6 +16,7 @@ export interface DiveControls {
   state: DiveState
   countdownLeft: number | null
   submit: (answer: string) => void
+  editAnswer: () => void
   start: () => void
   descend: () => void
   retry: () => void
@@ -26,6 +27,7 @@ export function useDive(autoStart: boolean): DiveControls {
   const [countdownLeft, setCountdownLeft] = useState<number | null>(null)
   const [state, dispatch] = useReducer(diveReducer, initialDiveState)
   const slug = gameSlug()
+  const submitting = useRef(false)
   const stateRef = useRef(state)
   stateRef.current = state
 
@@ -146,19 +148,24 @@ export function useDive(autoStart: boolean): DiveControls {
     (answer: string) => {
       const current = stateRef.current
       const trimmed = answer.trim()
-      if (current.phase !== 'answering' || trimmed === '') return
+      if (current.phase !== 'answering' || trimmed === '' || submitting.current) return
+      submitting.current = true
       const round = current.round
+      const confirmed = current.correction?.input === trimmed ? current.correction.suggestion : null
       dispatch({ type: 'submit', answer: trimmed })
       ;(async () => {
         try {
-          const { data } = await submitAnswer(slug, round, trimmed)
+          const { data } = await submitAnswer(slug, round, trimmed, confirmed)
           if (data.accepted) dispatch({ type: 'resolved', result: data })
+          else if (data.reason === 'correction') dispatch({ type: 'suggested', correction: { input: data.input, suggestion: data.suggestion } })
           else dispatch({ type: 'rejected', input: data.input || trimmed })
         } catch (err) {
           const code = err instanceof ApiError ? err.code : toApiError(err).code
           if (code === 'time_up') dispatch({ type: 'time_up' })
           else if (code === 'round_already_resolved' || code === 'round_not_open') dispatch({ type: 'retry' })
           else dispatch({ type: 'failed', code })
+        } finally {
+          submitting.current = false
         }
       })()
     },
@@ -175,5 +182,7 @@ export function useDive(autoStart: boolean): DiveControls {
   }, [])
   const retry = useCallback(() => dispatch({ type: 'retry' }), [])
 
-  return { state, countdownLeft, submit, start, descend, retry }
+  const editAnswer = useCallback(() => dispatch({ type: 'edit_answer' }), [])
+
+  return { state, countdownLeft, submit, editAnswer, start, descend, retry }
 }

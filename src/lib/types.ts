@@ -1,5 +1,4 @@
-// Shapes returned by the Supabase RPCs in
-// supabase/migrations/20261124000000_figillion_init.sql. Keep in sync with that file.
+// Shapes returned by the Supabase RPCs in supabase/migrations.
 
 export type TierKey = 'common' | 'overplayed' | 'uncommon' | 'rare' | 'deep_cut' | 'figillion'
 
@@ -78,7 +77,19 @@ export interface SubmitRejectedResponse {
   deadline: string
 }
 
-export type SubmitResponse = SubmitRejectedResponse | (RoundResolvedResponse & { accepted: true })
+export interface AnswerCorrection {
+  input: string
+  suggestion: string
+}
+
+export interface SubmitCorrectionResponse extends AnswerCorrection {
+  accepted: false
+  reason: 'correction'
+  server_now: string
+  deadline: string
+}
+
+export type SubmitResponse = SubmitRejectedResponse | SubmitCorrectionResponse | (RoundResolvedResponse & { accepted: true })
 
 export interface HistogramBucket {
   from: number

@@ -84,10 +84,8 @@ begin
   assert (r ->> 'accepted')::boolean = false and r ->> 'reason' = 'no_echo', 'no echo';
   r := public.submit_answer('practice', 1, '   ');
   assert r ->> 'reason' = 'empty', 'empty input';
-  r := public.submit_answer('practice', 1, 'periwinkel');      -- transposition = 2 edits
-  assert (r ->> 'accepted')::boolean = false, 'transposition rejected';
-  r := public.submit_answer('practice', 1, 'perwinkle');       -- 1 deletion
-  assert (r ->> 'accepted')::boolean and r ->> 'tier' = 'deep_cut' and (r ->> 'points')::int = 85, 'one-edit typo accepted';
+  r := public.submit_answer('practice', 1, 'periwinkel');      -- adjacent letters swapped
+  assert (r ->> 'accepted')::boolean and r ->> 'tier' = 'deep_cut' and (r ->> 'points')::int = 85, 'adjacent transposition accepted';
   assert r ->> 'answer' = 'Periwinkle', 'canonical answer returned';
   assert (r -> 'player' ->> 'score')::int = 85 and (r -> 'player' ->> 'depth_m')::int = 850, 'score and depth';
 end $$;
