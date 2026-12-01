@@ -71,7 +71,7 @@ const TONE_BY_TIER: Record<TierKey, StickyTone> = {
   uncommon: 'green',
   rare: 'pink',
   deep_cut: 'blue',
-  figlion: 'yellow',
+  figillion: 'yellow',
 }
 
 const OPENING_EMOJI: readonly BoardEmoji[] = ['eyes', 'rocket', 'raised-hands', 'flying-saucer', 'eyes']
@@ -95,7 +95,7 @@ function pick<T>(items: readonly T[], index: number): T {
 function reactionLines(previous: PreviousRound | null): readonly string[] {
   if (!previous) return FIRST_DIVE
   if (!previous.tier) return AFTER_TIMEOUT
-  if (previous.tier === 'deep_cut' || previous.tier === 'figlion') return AFTER_DEEP
+  if (previous.tier === 'deep_cut' || previous.tier === 'figillion') return AFTER_DEEP
   if (previous.tier === 'uncommon' || previous.tier === 'rare') return AFTER_GOOD
   return AFTER_SAFE
 }

@@ -28,6 +28,6 @@ describe('answer pickup', () => {
 
   it('keeps the carry between 200 and 300 ms for every tier', () => {
     expect(pickupTravelMs(sinkDurationMs('common'))).toBe(207)
-    expect(pickupTravelMs(sinkDurationMs('figlion'))).toBe(300)
+    expect(pickupTravelMs(sinkDurationMs('figillion'))).toBe(300)
   })
 })

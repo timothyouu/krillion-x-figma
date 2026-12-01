@@ -24,7 +24,7 @@ insert into public.import_answers (game_slug, round, answer, aliases, tier, fun_
   ('practice', 1, 'Chartreuse', null,              'rare',       null),
   ('practice', 1, 'Vermilion',  'vermillion',      'deep_cut',   null),
   ('practice', 1, 'Periwinkle', null,              'deep_cut',   null),
-  ('practice', 1, 'Falu red',   'falun red',       'figlion',    'A deep red paint made from copper mine waste in Falun, Sweden.'),
+  ('practice', 1, 'Falu red',   'falun red',       'figillion',    'A deep red paint made from copper mine waste in Falun, Sweden.'),
 
   ('practice', 2, 'Apple',       null,             'common',     null),
   ('practice', 2, 'Banana',      null,             'common',     null),
@@ -36,7 +36,7 @@ insert into public.import_answers (game_slug, round, answer, aliases, tier, fun_
   ('practice', 2, 'Rambutan',    null,             'rare',       null),
   ('practice', 2, 'Salak',       'snake fruit',    'deep_cut',   null),
   ('practice', 2, 'Cherimoya',   null,             'deep_cut',   null),
-  ('practice', 2, 'Jabuticaba',  null,             'figlion',    'It grows directly on the trunk of the tree.'),
+  ('practice', 2, 'Jabuticaba',  null,             'figillion',    'It grows directly on the trunk of the tree.'),
 
   ('practice', 3, 'Earth',   null, 'common',   null),
   ('practice', 3, 'Mars',    null, 'common',   null),
@@ -45,7 +45,7 @@ insert into public.import_answers (game_slug, round, answer, aliases, tier, fun_
   ('practice', 3, 'Venus',   null, 'uncommon', null),
   ('practice', 3, 'Uranus',  null, 'rare',     null),
   ('practice', 3, 'Mercury', null, 'rare',     null),
-  ('practice', 3, 'Neptune', null, 'figlion',  'It was found by math before anyone saw it, in 1846.'),
+  ('practice', 3, 'Neptune', null, 'figillion',  'It was found by math before anyone saw it, in 1846.'),
 
   ('practice', 4, 'Python',     null,         'common',     null),
   ('practice', 4, 'JavaScript', 'js',         'common',     null),
@@ -57,7 +57,7 @@ insert into public.import_answers (game_slug, round, answer, aliases, tier, fun_
   ('practice', 4, 'Haskell',    null,         'rare',       null),
   ('practice', 4, 'Elixir',     null,         'rare',       null),
   ('practice', 4, 'Fortran',    null,         'deep_cut',   null),
-  ('practice', 4, 'Befunge',    null,         'figlion',    'Its code runs in two dimensions across a grid.'),
+  ('practice', 4, 'Befunge',    null,         'figillion',    'Its code runs in two dimensions across a grid.'),
 
   ('practice', 5, 'Instagram',  'insta|ig',   'common',     null),
   ('practice', 5, 'TikTok',     null,         'common',     null),
@@ -69,6 +69,6 @@ insert into public.import_answers (game_slug, round, answer, aliases, tier, fun_
   ('practice', 5, 'Mastodon',   null,         'rare',       null),
   ('practice', 5, 'BeReal',     null,         'rare',       null),
   ('practice', 5, 'Vine',       null,         'deep_cut',   null),
-  ('practice', 5, 'Friendster', null,         'figlion',    'It launched in 2002, a year before MySpace.');
+  ('practice', 5, 'Friendster', null,         'figillion',    'It launched in 2002, a year before MySpace.');
 
 select private.publish_import('practice', true);

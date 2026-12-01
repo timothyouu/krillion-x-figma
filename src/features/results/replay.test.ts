@@ -104,6 +104,6 @@ describe('phaseDurationMs', () => {
   })
 
   it('steps every 1.6 s in reduced motion', () => {
-    expect(phaseDurationMs('hold', 'figlion', true)).toBe(REPLAY_REDUCED_STEP_MS)
+    expect(phaseDurationMs('hold', 'figillion', true)).toBe(REPLAY_REDUCED_STEP_MS)
   })
 })

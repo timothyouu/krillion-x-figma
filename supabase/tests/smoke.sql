@@ -138,7 +138,7 @@ begin
 
   perform public.start_prompt('practice', 5);
   r := public.submit_answer('practice', 5, 'friendster');
-  assert r ->> 'tier' = 'figlion' and (r -> 'player' ->> 'finished')::boolean, 'last round finishes the dive';
+  assert r ->> 'tier' = 'figillion' and (r -> 'player' ->> 'finished')::boolean, 'last round finishes the dive';
   assert (r -> 'player' ->> 'score')::int = 85 + 15 + 0 + 30 + 100, 'total score';
 
   r := public.get_results('practice');
@@ -176,7 +176,7 @@ do $$
 declare r jsonb;
 begin
   r := public.get_catch('practice');
-  assert r -> 'rounds' -> 0 -> 'answers' -> 0 ->> 'tier' = 'figlion', 'catch lists figlion first';
+  assert r -> 'rounds' -> 0 -> 'answers' -> 0 ->> 'tier' = 'figillion', 'catch lists figillion first';
   assert r -> 'rounds' -> 0 -> 'answers' -> 0 ->> 'fun_fact' is not null, 'fun fact present';
 end $$;
 reset role;
@@ -196,7 +196,7 @@ exception
     assert position('round 2: no prompt' in sqlerrm) > 0, 'missing rounds reported';
     assert position('unknown tier "mythic"' in sqlerrm) > 0, 'bad tier reported';
     assert position('matches more than one answer' in sqlerrm) > 0, 'duplicate alias reported';
-    assert position('needs at least one figlion' in sqlerrm) > 0, 'figlion rule reported';
+    assert position('needs at least one figillion' in sqlerrm) > 0, 'figillion rule reported';
     assert position('players have already started' in sqlerrm) > 0, 'played-game guard reported';
 end $$;
 delete from public.import_answers;

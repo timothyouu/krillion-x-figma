@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- FIGILLION mark, simplified for 16-48 px tabs: a big selected F with the figlion star. -->
+  <!-- FIGILLION mark, simplified for 16-48 px tabs: a big selected F with the figillion star. -->
   <rect width="32" height="32" rx="7" fill="#f5f5f5"/>
   <rect x="3.5" y="5.5" width="23" height="23" rx="1" fill="#ffffff" stroke="#009cff" stroke-width="2.5"/>
   <path d="M8.5 9.5H20V13.5H13V16H18.5V19.5H13V25H8.5Z" fill="#161616"/>

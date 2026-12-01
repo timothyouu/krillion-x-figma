@@ -31,7 +31,7 @@ describe('buildShareText', () => {
       max_score: 500,
       histogram,
       rounds: [
-        { round: 1, theme: 't', prompt: 'p', accepted: true, tier: 'figlion', points: 100, answer: 'SECRET_A' },
+        { round: 1, theme: 't', prompt: 'p', accepted: true, tier: 'figillion', points: 100, answer: 'SECRET_A' },
         { round: 2, theme: 't', prompt: 'p', accepted: false, tier: null, points: 0, answer: null },
       ],
     }

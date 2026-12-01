@@ -63,7 +63,7 @@ I played a full Unlimited dive on krillion.io in Chrome and read the official ho
 | Uncommon | `uncommon` | 30 | 300 m | Solid. Real Figma users know this one. |
 | Rare | `rare` | 60 | 600 m | Power-user territory. |
 | Deep Cut | `deep_cut` | 85 | 850 m | Seriously deep in the docs. |
-| Figlion | `figlion` | 100 | 1,000 m | One in a Figillion. |
+| Figillion | `figillion` | 100 | 1,000 m | One in a Figillion. |
 
 - "No echo" is the **rejected-answer message**, not a tier.
 - **Depth = points × 10 m.** Max score 500 = **-5,000 m**. Oscar's gauge labels (-100 to -500 m) change to -1,000 to -5,000 m.
@@ -76,7 +76,7 @@ I played a full Unlimited dive on krillion.io in Chrome and read the official ho
 | 101–180 | Uncommon. Swimming with the school. |
 | 181–250 | Rare. Below the thermocline. |
 | 251–320 | Deep Cut. Seriously deep dive. |
-| 321+ | Figlion. Trench dweller. |
+| 321+ | Figillion. Trench dweller. |
 
 ### 3.2 Answer matching (server side)
 
@@ -152,7 +152,7 @@ Rules the server enforces (the client only displays):
 
 1. Ankita fills the private Google Sheet: tab `prompts` (`game_slug, round, theme, prompt`) and tab `answers` (`game_slug, round, answer, aliases, tier, fun_fact`; aliases separated by `|`).
 2. Chris downloads each tab as CSV (to his machine, not the repo) and imports them with the dashboard Table Editor into `public.import_prompts` and `public.import_answers`.
-3. Chris runs `select private.publish_import('midyear-2026');`. It validates everything (all rounds present, known tiers, at least one figlion per round, no alias matching two answers), then swaps the content in one transaction and clears the landing tables. On any problem it changes nothing and lists every issue.
+3. Chris runs `select private.publish_import('midyear-2026');`. It validates everything (all rounds present, known tiers, at least one figillion per round, no alias matching two answers), then swaps the content in one transaction and clears the landing tables. On any problem it changes nothing and lists every issue.
 4. Full steps: [supabase-setup.md](supabase-setup.md) section 7.
 
 The same columns as JSON, used by `questions.example.json` and any local script:
@@ -169,7 +169,7 @@ The same columns as JSON, used by `questions.example.json` and any local script:
         { "answer": "Frame tool (F)", "aliases": ["f", "frame"], "tier": "common" },
         { "answer": "Auto layout (Shift A)", "aliases": ["shift a", "auto layout"], "tier": "uncommon" },
         { "answer": "Rename (Cmd R)", "aliases": ["cmd r", "ctrl r", "rename"], "tier": "rare" },
-        { "answer": "Pixel preview (Ctrl P)", "aliases": ["pixel preview"], "tier": "figlion",
+        { "answer": "Pixel preview (Ctrl P)", "aliases": ["pixel preview"], "tier": "figillion",
           "fun_fact": "Shows exactly how a design renders at 1x on a real screen." }
       ]
     }
@@ -183,7 +183,7 @@ The same columns as JSON, used by `questions.example.json` and any local script:
 |---|---|
 | Timothy Ou | Frontend, Figma asset import, reveal/results/leaderboard/closed screen design, Vercel deploy, integration |
 | Christian Garcia | Supabase project: review and run the migration, anonymous auth, content import, game window, monitoring on the day |
-| Ankita | All prompts and answer lists with tiers, aliases and figlion fun facts, in the private sheet |
+| Ankita | All prompts and answer lists with tiers, aliases and figillion fun facts, in the private sheet |
 | Srishti Jha | **OPEN:** role not assigned |
 | Nathan, Oscar | Screens and graphics; Oscar's section is the design target |
 
@@ -308,7 +308,7 @@ private.attempts         id, player_round_id, raw_answer, normalized, matched_an
 | `submit_answer(game_slug, round, answer)` | `accepted`, and if accepted: tier, points, canonical answer, total score, depth | During the server’s scoring window for an unresolved round. Matching per 3.2. |
 | `finish_prompt(game_slug, round)` | same shape with 0 points | At or after the deadline with no accepted answer. Sets `finished_at` after round 5, or right away once the game has closed. |
 | `get_results(game_slug)` | score, depth, rank, total players, percentile, score histogram (20 buckets), per-round answer/tier/points | Only when finished. |
-| `get_catch(game_slug)` | every round's accepted answers with points, figlion first with fun fact | Only when the player is finished, the board is closed, and no answer window remains. |
+| `get_catch(game_slug)` | every round's accepted answers with points, figillion first with fun fact | Only when the player is finished, the board is closed, and no answer window remains. |
 | `get_leaderboard(game_slug, limit 25)` | ranked rows, counts (total, finished, diving), and `me` (your rank) when signed in | Public. Max 100 rows. |
 
 SQL Editor only, not callable from the app: `private.publish_import(game_slug, p_force default false)` for the content import, and `private.finalize_game(game_slug)` to finish every remaining dive after a game closes. Error messages the app must handle are listed in [supabase-setup.md](supabase-setup.md) section 9.
@@ -325,7 +325,7 @@ SQL Editor only, not callable from the app: `private.publish_import(game_slug, p
 
 - **Unit (Vitest):** dive state machine, timer from deadline, depth/score formatting, rank-title bands.
 - **SQL tests:** matching (exact, alias, modifier keys, 1-edit typo accepted, transposition rejected), deadline enforcement, one scored answer per round, `get_catch` blocked before finishing and while anyone can still score, anon cannot select `prompts`/`accepted_answers` via REST.
-- **Content check:** per prompt, answer count, at least one figlion, no duplicate normalized answers or aliases across answers.
+- **Content check:** per prompt, answer count, at least one figillion, no duplicate normalized answers or aliases across answers.
 - **Leak check:** in the production build, search the JS bundle and the Network tab for a known answer string; it must not appear before finishing.
 - **Manual:** full dive on desktop Chrome, Safari and an iPad; refresh mid-prompt; timeout path; two browsers with the leaderboard open.
 - **Dry run:** the team plays the `practice` game on the production URL before Dec 8.

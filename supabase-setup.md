@@ -40,7 +40,7 @@ Pick one:
 
 **Option A: SQL Editor (no tools needed)**
 1. Open **SQL Editor → New query**.
-2. On a fresh project, run the [initial migration](supabase/migrations/20261124000000_figillion_init.sql), then the [answer-window migration](supabase/migrations/20261125025004_enforce_prompt_answer_window.sql), then the [game-close migration](supabase/migrations/20261126041750_finish_dives_when_game_closes.sql). On an existing project, apply the pending migrations only, in that order.
+2. On a fresh project, run the [initial migration](supabase/migrations/20261124000000_figillion_init.sql), then the [answer-window migration](supabase/migrations/20261125025004_enforce_prompt_answer_window.sql), then the [game-close migration](supabase/migrations/20261126041750_finish_dives_when_game_closes.sql), then the [Figillion tier rename](supabase/migrations/20261201060130_rename_figillion_tier.sql). On an existing project, apply the pending migrations only, in that order.
 3. Seed an empty practice board only. [`supabase/seed.sql`](supabase/seed.sql) creates five generic prompts and 52 answers. It uses a forced import, which replaces practice prompts and resets existing practice progress. On a populated board, verify the existing content instead.
 
 **Option B: Supabase CLI**
@@ -61,6 +61,10 @@ What it creates:
 | `private` | `prompts`, `accepted_answers`, `players`, `player_rounds`, `attempts` | No. The schema isn't exposed by the API at all |
 | `public` | 8 RPCs: `get_my_progress`, `join_game`, `start_prompt`, `submit_answer`, `finish_prompt`, `get_results`, `get_catch`, `get_leaderboard` | Yes, the only way in |
 | `private` | `publish_import()`, `finalize_game()` and helpers | No. You run them from the SQL Editor |
+
+### Figillion tier rollout
+
+Deploy the frontend that supports both tier keys before applying the tier rename to an existing project. Have players refresh older builds and apply the migration between games. It renames the 100-point tier and updates saved answers, resolved rounds, and staged imports in one transaction. Scores and progress carry forward. Use `figillion` in new imports.
 
 ### Answer-window fix for an existing project
 
@@ -160,11 +164,11 @@ Use the approved questions and answers to prepare two tabs in a private Google S
 | game_slug | round | answer | aliases | tier | fun_fact |
 |---|---|---|---|---|---|
 | midyear-2026 | 1 | Auto layout (Shift A) | shift a\|auto layout | uncommon | |
-| midyear-2026 | 1 | Pixel preview (Ctrl P) | pixel preview | figlion | Shows exactly how a design renders at 1x. |
+| midyear-2026 | 1 | Pixel preview (Ctrl P) | pixel preview | figillion | Shows exactly how a design renders at 1x. |
 
 - `aliases`: other spellings separated by `|`. The fuzzy match only forgives one typo, so add real variants (Mac/Windows forms, abbreviations).
-- `tier`: `common`, `overplayed`, `uncommon`, `rare`, `deep_cut`, `figlion` (labels like "Deep Cut" also work).
-- `fun_fact`: only needed for figlion answers; it shows at the top of the Catch.
+- `tier`: `common`, `overplayed`, `uncommon`, `rare`, `deep_cut`, `figillion` (labels like "Deep Cut" also work).
+- `fun_fact`: only needed for figillion answers; it shows at the top of the Catch.
 
 Steps:
 1. In the Sheet: **File → Download → CSV** for each tab. Save to your Downloads folder, **not the repo** (the repo is public).
@@ -174,7 +178,7 @@ Steps:
    select private.publish_import('midyear-2026');
    ```
    - On success it moves the rows into the private tables, clears that game's staged rows, and returns a summary with answer counts per round and tier.
-   - On failure it changes nothing and lists every problem: missing rounds, unknown tiers, a round with no figlion, or one alias that matches two answers. Fix the sheet, review the staged row counts, and clear only the approved game's staged rows before retrying.
+   - On failure it changes nothing and lists every problem: missing rounds, unknown tiers, a round with no figillion, or one alias that matches two answers. Fix the sheet, review the staged row counts, and clear only the approved game's staged rows before retrying.
 4. Delete the CSV files from your Downloads folder.
 
 Re-importing after people have played needs `select private.publish_import('midyear-2026', p_force => true);`, which **resets everyone's progress for that game**. Don't do that on Dec 8.

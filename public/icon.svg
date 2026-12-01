@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- FIGILLION mark (large): an F selected on the canvas, with the figlion star stamped on its corner. -->
+  <!-- FIGILLION mark (large): an F selected on the canvas, with the figillion star stamped on its corner. -->
   <defs>
     <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
   </defs>
