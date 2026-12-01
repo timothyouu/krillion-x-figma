@@ -29,7 +29,7 @@ afterEach(() => {
 })
 
 describe('answer correction', () => {
-  it('shows the original and the suggestion with the clock running, and allows editing', () => {
+  it('keeps the editable original and shows the suggestion while the clock runs', () => {
     const onEdit = vi.fn()
     const { rerender } = render(<AnswerInput {...props} pending={false} onEdit={onEdit} />)
     const input = screen.getByRole('textbox', { name: 'Your answer' })
@@ -37,8 +37,8 @@ describe('answer correction', () => {
 
     const correction = { input: 'maple shirt', suggestion: 'Maple Tee' }
     rerender(<AnswerInput {...props} pending={false} onEdit={onEdit} correction={correction} />)
-    expect(screen.getByRole('status')).toHaveTextContent('“maple shirt”')
-    expect(screen.getByRole('status')).toHaveTextContent('Maple Tee')
+    expect(input).toHaveValue('maple shirt')
+    expect(screen.getByRole('status')).toHaveTextContent('Did you mean Maple Tee?')
     expect(screen.getByRole('timer')).toHaveAccessibleName('20 seconds left')
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
 
