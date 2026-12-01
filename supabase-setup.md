@@ -166,7 +166,7 @@ Use the approved questions and answers to prepare two tabs in a private Google S
 | midyear-2026 | 1 | Auto layout (Shift A) | shift a\|auto layout | uncommon | |
 | midyear-2026 | 1 | Pixel preview (Ctrl P) | pixel preview | figillion | Shows exactly how a design renders at 1x. |
 
-- `aliases`: other spellings separated by `|`. The fuzzy match only forgives one typo, so add real variants (Mac/Windows forms, abbreviations).
+- `aliases`: other spellings separated by `|`. Add common alternate names, abbreviations, and Mac/Windows shortcut forms. The matcher also handles formatting variants and close typos. Short abbreviations and shortcut keys require the right spelling, and equally close answers are rejected.
 - `tier`: `common`, `overplayed`, `uncommon`, `rare`, `deep_cut`, `figillion` (labels like "Deep Cut" also work).
 - `fun_fact`: only needed for figillion answers; it shows at the top of the Catch.
 
@@ -275,6 +275,8 @@ For the game-close fix, run [the close-game test](supabase/tests/close_game.sql)
 ```bash
 docker exec -i supabase_db_figillion psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/close_game.sql
 ```
+
+Run [the answer-matching regression](supabase/tests/answer_matching.sql) and [the correction preview regression](supabase/tests/correction_preview.sql) the same way. They roll back their fixtures and cover matching, the confirmation flow, and the answer deadline. Apply the preview migration before deploying a frontend that calls `submit_answer_with_preview`.
 
 On plain Postgres, run [`supabase/tests/local_stubs.sql`](supabase/tests/local_stubs.sql) first. It creates stand-ins for Supabase's `auth` schema and roles. A clean run ends with `ALL SMOKE CHECKS PASSED`.
 

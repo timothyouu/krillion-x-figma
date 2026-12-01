@@ -1,5 +1,5 @@
 import { Profiler } from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DivePrompt } from '../features/dive/diveMachine'
 import { AnswerInput } from './AnswerInput'
@@ -26,6 +26,28 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+})
+
+describe('answer correction', () => {
+  it('shows the original and the suggestion with the clock running, and allows editing', () => {
+    const onEdit = vi.fn()
+    const { rerender } = render(<AnswerInput {...props} pending={false} onEdit={onEdit} />)
+    const input = screen.getByRole('textbox', { name: 'Your answer' })
+    fireEvent.change(input, { target: { value: 'maple shirt' } })
+
+    const correction = { input: 'maple shirt', suggestion: 'Maple Tee' }
+    rerender(<AnswerInput {...props} pending={false} onEdit={onEdit} correction={correction} />)
+    expect(screen.getByRole('status')).toHaveTextContent('“maple shirt”')
+    expect(screen.getByRole('status')).toHaveTextContent('Maple Tee')
+    expect(screen.getByRole('timer')).toHaveAccessibleName('20 seconds left')
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+
+    fireEvent.change(input, { target: { value: 'different answer' } })
+    expect(onEdit).toHaveBeenCalledOnce()
+    rerender(<AnswerInput {...props} pending={false} onEdit={onEdit} />)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(screen.getByRole('button', { name: 'Enter' })).toBeEnabled()
+  })
 })
 
 describe('answer-window progress', () => {

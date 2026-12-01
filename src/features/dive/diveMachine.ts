@@ -8,7 +8,7 @@
 import { readClock, serverToLocalMs } from '../../lib/clock'
 import type { ApiErrorCode } from '../../lib/errors'
 import { isTierKey } from '../../lib/tiers'
-import type { ProgressResponse, RoundResolvedResponse, StartPromptResponse, TierKey } from '../../lib/types'
+import type { AnswerCorrection, ProgressResponse, RoundResolvedResponse, StartPromptResponse, TierKey } from '../../lib/types'
 
 export type PipState = TierKey | 'miss' | 'done' | 'pending'
 
@@ -64,6 +64,7 @@ export interface DiveState {
   prompt: DivePrompt | null
   /** The last input that matched nothing; cleared when a new round starts. */
   noEcho: string | null
+  correction: AnswerCorrection | null
   /** Increments on every rejected answer so the input can refocus and clear. */
   attempt: number
   reveal: RevealData | null
@@ -86,6 +87,8 @@ export type DiveEvent =
   | { type: 'tick'; nowMs: number }
   | { type: 'submit'; answer: string }
   | { type: 'rejected'; input: string }
+  | { type: 'suggested'; correction: AnswerCorrection }
+  | { type: 'edit_answer' }
   | { type: 'resolved'; result: RoundResolvedResponse }
   | { type: 'time_up' }
   | { type: 'descend' }
@@ -99,6 +102,7 @@ export const initialDiveState: DiveState = {
   countdownSeconds: 0,
   prompt: null,
   noEcho: null,
+  correction: null,
   attempt: 0,
   reveal: null,
   previous: null,
@@ -149,6 +153,7 @@ function onProgress(state: DiveState, event: Extract<DiveEvent, { type: 'progres
     error: null,
     reveal: null,
     noEcho: null,
+    correction: null,
     prompt: null,
   }
   if (player?.finished) return { ...base, phase: 'finished' }
@@ -201,19 +206,26 @@ export function diveReducer(state: DiveState, event: DiveEvent): DiveState {
       if (!state.prompt) return state
       if (state.phase !== 'countdown' && state.phase !== 'answering') return state
       const next = phaseForPrompt(state.prompt, event.nowMs)
-      return next === state.phase ? state : { ...state, phase: next }
+      return next === state.phase ? state : { ...state, phase: next, correction: null }
     }
 
     case 'submit':
       if (state.phase !== 'answering' || event.answer.trim() === '') return state
-      return { ...state, phase: 'checking' }
+      return { ...state, phase: 'checking', noEcho: null }
 
     case 'rejected':
       if (state.phase !== 'checking') return state
-      return { ...state, phase: 'answering', noEcho: event.input, attempt: state.attempt + 1 }
+      return { ...state, phase: 'answering', correction: null, noEcho: event.input, attempt: state.attempt + 1 }
+
+    case 'suggested':
+      if (state.phase !== 'checking') return state
+      return { ...state, phase: 'answering', correction: event.correction }
+
+    case 'edit_answer':
+      return state.correction ? { ...state, correction: null } : state
 
     case 'time_up':
-      return state.phase === 'checking' || state.phase === 'answering' ? { ...state, phase: 'finishing' } : state
+      return state.phase === 'checking' || state.phase === 'answering' ? { ...state, phase: 'finishing', correction: null } : state
 
     case 'resolved': {
       const r = event.result
@@ -227,6 +239,7 @@ export function diveReducer(state: DiveState, event: DiveEvent): DiveState {
         score: r.player.score,
         depthM: r.player.depth_m,
         noEcho: null,
+        correction: null,
         reveal: {
           finished: r.player.finished,
           round: r.round,

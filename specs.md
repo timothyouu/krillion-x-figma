@@ -82,8 +82,9 @@ I played a full Unlimited dive on krillion.io in Chrome and read the official ho
 
 1. Normalize input and every answer/alias: lowercase, trim, collapse whitespace, strip punctuation, unify `⌘`/`cmd`/`command`, `ctrl`/`control`, `opt`/`option`/`alt`, and `+`/space separators.
 2. Exact match on normalized answer or any alias.
-3. Otherwise, for inputs of 5+ characters, accept a match **within 1 edit** (insert, delete or substitute; a transposition counts as 2, as in Krillion). If several match, take the closest; ties go to the rarer tier.
-4. No match → `no echo`, nothing stored as a score, player may retry.
+3. Otherwise, check common formatting and short-name variants before applying typo correction. Text keys of at least five characters can match one edit or adjacent letter swap. Keys of at least twelve characters can match two edits when the initial matches. Shortcut key combinations and digits must match. Only a unique best match scores.
+4. A correction is shown beside the answer form before scoring. Confirm the suggestion or edit the input while the original deadline runs. Exact normalized names and aliases score immediately.
+5. No match → `no echo`, nothing stored as a score, player may retry.
 
 ## 4. End-to-end flow
 
@@ -324,7 +325,7 @@ SQL Editor only, not callable from the app: `private.publish_import(game_slug, p
 ## 11. Testing and launch checks
 
 - **Unit (Vitest):** dive state machine, timer from deadline, depth/score formatting, rank-title bands.
-- **SQL tests:** matching (exact, alias, modifier keys, 1-edit typo accepted, transposition rejected), deadline enforcement, one scored answer per round, `get_catch` blocked before finishing and while anyone can still score, anon cannot select `prompts`/`accepted_answers` via REST.
+- **SQL tests:** matching (exact, alias, modifier keys, shortened names, typos and transpositions accepted, ambiguous matches rejected), deadline enforcement, one scored answer per round, `get_catch` blocked before finishing and while anyone can still score, anon cannot select `prompts`/`accepted_answers` via REST.
 - **Content check:** per prompt, answer count, at least one figillion, no duplicate normalized answers or aliases across answers.
 - **Leak check:** in the production build, search the JS bundle and the Network tab for a known answer string; it must not appear before finishing.
 - **Manual:** full dive on desktop Chrome, Safari and an iPad; refresh mid-prompt; timeout path; two browsers with the leaderboard open.

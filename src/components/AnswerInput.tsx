@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent } fr
 import type { DivePrompt } from '../features/dive/diveMachine'
 import { clearLift, rememberLift } from '../features/dive/diveMotion'
 import { readClock } from '../lib/clock'
+import type { AnswerCorrection } from '../lib/types'
 import { canAnimate } from '../lib/motion/reducedMotion'
 import { FigButton } from './FigButton'
 import { SelectionFrame } from './SelectionFrame'
@@ -22,13 +23,15 @@ interface AnswerInputProps {
   /** The clock ran out: the box deselects while the round finishes. */
   expired?: boolean
   prompt: DivePrompt | null
+  correction?: AnswerCorrection | null
+  onEdit?: () => void
   onSubmit: (answer: string) => void
 }
 
 type Lift = { text: string; returning: boolean }
 
 /** Oscar's bottom nav (108:12991): timer, answer box with selection handles, time bar, ENTER. */
-export function AnswerInput({ resetKey, disabled, checking, seconds, pending, expired = false, prompt, onSubmit }: AnswerInputProps) {
+export function AnswerInput({ resetKey, disabled, checking, seconds, pending, expired = false, prompt, correction, onEdit, onSubmit }: AnswerInputProps) {
   const [value, setValue] = useState('')
   const [lift, setLift] = useState<Lift | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -74,53 +77,77 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
   const lifted = lift !== null && !lift.returning
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className={'answer-box flex w-full items-center gap-3 sm:gap-4 max-[359px]:grid max-[359px]:grid-cols-[auto_minmax(0,1fr)]' + (urgent ? ' answer-box--urgent' : '') + (expired ? ' answer-box--expired' : '')}
-      aria-busy={checking}
-    >
-      <Timer seconds={seconds} pending={pending} />
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-        <SelectionFrame className="w-full">
-          <label className="sr-only" htmlFor="answer">
-            Your answer
-          </label>
-          <input
-            ref={inputRef}
-            id="answer"
-            name="answer"
-            type="text"
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="go"
-            maxLength={100}
-            value={value}
-            disabled={disabled}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder={pending ? 'GET READY' : 'YOUR ANSWER'}
-            className={'h-[51px] w-full bg-paper pl-5 pr-3 font-mono text-[20px] text-ink outline-none placeholder:text-ink-soft disabled:text-mute' + (lifted ? ' text-transparent!' : '') + (lift ? ' placeholder:text-transparent' : '')}
-          />
-          {lift ? (
-            <span
-              key={lift.returning ? 'return' : 'lift'}
-              ref={liftRef}
-              className={'answer-lift' + (lift.returning ? ' answer-lift--return' : '')}
-              aria-hidden="true"
-            >
-              <SelectionFrame className="max-w-full">
-                <span className="block truncate bg-paper px-1.5 py-0.5 font-mono text-[20px] leading-[26px] text-ink">{lift.text}</span>
-              </SelectionFrame>
-            </span>
-          ) : null}
-        </SelectionFrame>
-        <AnswerTimeBar prompt={prompt} pending={pending} expired={expired} urgent={urgent} />
+    <div>
+      <form
+        onSubmit={handleSubmit}
+        className={'answer-box flex w-full items-center gap-3 sm:gap-4 max-[359px]:grid max-[359px]:grid-cols-[auto_minmax(0,1fr)]' + (urgent ? ' answer-box--urgent' : '') + (expired ? ' answer-box--expired' : '')}
+        aria-busy={checking}
+      >
+        <Timer seconds={seconds} pending={pending} />
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <SelectionFrame className="w-full">
+            <label className="sr-only" htmlFor="answer">
+              Your answer
+            </label>
+            <input
+              ref={inputRef}
+              id="answer"
+              name="answer"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint={correction ? 'done' : 'go'}
+              aria-describedby={correction ? 'answer-correction' : undefined}
+              maxLength={100}
+              value={value}
+              disabled={disabled}
+              onChange={(event) => {
+                setValue(event.target.value)
+                if (correction) onEdit?.()
+              }}
+              placeholder={pending ? 'GET READY' : 'YOUR ANSWER'}
+              className={'h-[51px] w-full bg-paper pl-5 pr-3 font-mono text-[20px] text-ink outline-none placeholder:text-ink-soft disabled:text-mute' + (lifted ? ' text-transparent!' : '') + (lift ? ' placeholder:text-transparent' : '')}
+            />
+            {lift ? (
+              <span
+                key={lift.returning ? 'return' : 'lift'}
+                ref={liftRef}
+                className={'answer-lift' + (lift.returning ? ' answer-lift--return' : '')}
+                aria-hidden="true"
+              >
+                <SelectionFrame className="max-w-full">
+                  <span className="block truncate bg-paper px-1.5 py-0.5 font-mono text-[20px] leading-[26px] text-ink">{lift.text}</span>
+                </SelectionFrame>
+              </span>
+            ) : null}
+          </SelectionFrame>
+          <AnswerTimeBar prompt={prompt} pending={pending} expired={expired} urgent={urgent} />
+        </div>
+        <FigButton
+          type="submit"
+          icon={correction ? 'none' : 'enter'}
+          disabled={disabled}
+          className={'shrink-0 max-[359px]:col-start-2 max-[359px]:justify-self-end' + (correction ? ' text-ink! max-sm:text-[16px]!' : '')}
+        >
+          {checking ? 'Wait' : correction ? 'Confirm' : 'Enter'}
+        </FigButton>
+      </form>
+      <div role="status" aria-atomic="true">
+        {correction ? (
+          <div id="answer-correction" className="mt-3 grid gap-1 border border-select bg-select-ice px-3 py-2.5 text-ink sm:px-4">
+            <p className="text-[14px] font-semibold text-select-deep">Suggested correction</p>
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-mono text-[15px] leading-snug wrap-anywhere sm:text-[17px]">
+              <span className="min-w-0 text-ink-soft">“{correction.input}”</span>
+              <span className="text-select-deep" aria-hidden="true">→</span>
+              <strong className="min-w-0 font-semibold">{correction.suggestion}</strong>
+            </p>
+            <p className="text-[14px] leading-tight text-ink-soft">Confirm to use it, or edit your answer.</p>
+          </div>
+        ) : null}
       </div>
-      <FigButton type="submit" icon="enter" disabled={disabled} className="shrink-0 max-[359px]:col-start-2 max-[359px]:justify-self-end">
-        {checking ? 'Wait' : 'Enter'}
-      </FigButton>
-    </form>
+    </div>
   )
 }
 
