@@ -50,8 +50,8 @@ export function HomeCredits() {
             <ul className="space-y-1">
               <li>Frontend and integration: Timothy Ou</li>
               <li>Backend: Christian “Chris” Garcia</li>
-              <li>Screens and graphics: Oscar and Nathan</li>
-              <li>Trivia content: Ankita</li>
+              <li>Screens and graphics: Oscar Chun and Nathan Naoto Salas</li>
+              <li>Trivia content: Ankita Narayan</li>
               <li>Thanks to TK Dang, Srishti Jha, and everyone who playtested.</li>
             </ul>
           </section>
