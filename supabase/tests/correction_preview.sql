@@ -46,6 +46,9 @@ begin
   assert not (preview ?| array['points', 'tier', 'player']), 'No score or tier in preview';
   assert public.get_my_progress(game) -> 'player' ->> 'score' = '0', 'No score before confirmation';
   assert public.get_my_progress(game) -> 'active_round' ->> 'deadline' = preview ->> 'deadline';
+  outcome := public.submit_answer_with_preview(game, 1, 'the maple shirt', null);
+  assert (outcome - 'server_now') = (preview - 'server_now'),
+    'Retrying the current preview returns the same suggestion without spending another guess';
 
   outcome := public.submit_answer_with_preview(game, 1, 'shirt', canonical);
   assert outcome ->> 'reason' = 'no_echo', 'Confirmation must match the original input';
@@ -60,6 +63,15 @@ begin
   end loop;
   preview := public.submit_answer_with_preview(game, 1, 'the maple shirt', null);
   assert preview ->> 'reason' = 'correction', 'The last guess may produce a correction';
+  outcome := public.submit_answer_with_preview(game, 1, 'the maple shirt', null);
+  assert (outcome - 'server_now') = (preview - 'server_now'), 'The last preview can still be replayed';
+
+  begin
+    perform public.submit_answer_with_preview(game, 1, 'The maple shirt', null);
+    raise exception 'Expected too_many_attempts for a distinct raw answer';
+  exception when others then
+    if sqlerrm <> 'too_many_attempts' then raise; end if;
+  end;
   outcome := public.submit_answer_with_preview(game, 1, 'the maple shirt', canonical);
   assert outcome ->> 'answer' = canonical and outcome ->> 'points' = '60';
   assert outcome ->> 'your_input' = 'the maple shirt', 'The reveal keeps the original text';
@@ -80,11 +92,17 @@ where player_id = (select id from private.players where display_name = 'Preview 
 
 set local role authenticated;
 do $$
+declare
+  confirmation text;
 begin
-  perform public.submit_answer_with_preview('correction-preview-test', 3, 'colaboraton tools', 'Collaboration tools');
-  raise exception 'Expected time_up';
-exception when others then
-  if sqlerrm <> 'time_up' then raise; end if;
+  foreach confirmation in array array[null, 'Collaboration tools'] loop
+    begin
+      perform public.submit_answer_with_preview('correction-preview-test', 3, 'colaboraton tools', confirmation);
+      raise exception 'Expected time_up when replaying or confirming a preview';
+    exception when others then
+      if sqlerrm <> 'time_up' then raise; end if;
+    end;
+  end loop;
 end;
 $$;
 
