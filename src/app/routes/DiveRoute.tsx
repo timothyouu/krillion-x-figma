@@ -20,6 +20,7 @@ import { useMediaQuery } from '../../components/useMediaQuery'
 import { DESCENT_MS, sinkDurationMs } from '../../features/dive/diveMotion'
 import type { DiveState } from '../../features/dive/diveMachine'
 import { animatePanFrame, capturePanPose } from '../../features/dive/framePan'
+import { useAnswerViewport } from '../../features/dive/useAnswerViewport'
 import { useCountdown } from '../../features/dive/useCountdown'
 import { useDive } from '../../features/dive/useDive'
 import { useNoEchoErrand } from '../../features/dive/useRevealErrands'
@@ -66,6 +67,7 @@ export function DiveRoute() {
   const answerArea = useRef<HTMLDivElement>(null)
   const [outgoing, setOutgoing] = useState<{ state: DiveState; pose: NonNullable<ReturnType<typeof capturePanPose>> } | null>(null)
   const { state, countdownLeft, submit, editAnswer, start, descend, retry } = useDive(readAutoStart(location.state))
+  useAnswerViewport(answerArea, state.phase === 'answering' || state.phase === 'checking')
   const lastReveal = state.phase === 'reveal' && (state.reveal?.finished || state.round >= state.roundCount)
   const noEchoByErrand = useNoEchoErrand(answerArea, noEchoId(state), state.round + state.attempt)
 
@@ -284,7 +286,7 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit
         subline={subline}
       />
       <Stage slug={state.figpalSlug} descending={pending} reaction={reaction} aside={!pending} compact={state.correction !== null} />
-      <div ref={answerArea} className="flex flex-col gap-1">
+      <div ref={answerArea} className="flex flex-col gap-1 pb-[var(--answer-keyboard-space,0px)]">
         <NoEchoMessage input={state.noEcho} attempt={state.attempt} />
         <AnswerInput
           resetKey={`${state.round}-${state.attempt}`}

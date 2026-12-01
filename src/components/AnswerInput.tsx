@@ -102,8 +102,10 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
               aria-describedby={correction ? 'answer-correction' : undefined}
               maxLength={100}
               value={value}
-              disabled={disabled}
+              disabled={disabled && !checking}
+              aria-readonly={checking || undefined}
               onChange={(event) => {
+                if (disabled) return
                 setValue(event.target.value)
                 if (correction) onEdit?.()
               }}

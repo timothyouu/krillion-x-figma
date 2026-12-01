@@ -29,6 +29,24 @@ afterEach(() => {
 })
 
 describe('answer correction', () => {
+  it('keeps the input focused while checking so the keyboard can stay open', () => {
+    const onSubmit = vi.fn()
+    const { rerender } = render(<AnswerInput {...props} pending={false} onSubmit={onSubmit} />)
+    const input = screen.getByRole('textbox', { name: 'Your answer' })
+    fireEvent.change(input, { target: { value: 'maple shirt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }))
+    expect(onSubmit).toHaveBeenCalledWith('maple shirt')
+
+    rerender(<AnswerInput {...props} pending={false} disabled checking onSubmit={onSubmit} />)
+    expect(input).toHaveFocus()
+    expect(input).toHaveAttribute('aria-readonly', 'true')
+    expect(screen.getByRole('button', { name: 'Wait' })).toBeDisabled()
+
+    fireEvent.change(input, { target: { value: 'different answer' } })
+    expect(input).toHaveValue('maple shirt')
+  })
+
+
   it('keeps the editable original and shows the suggestion while the clock runs', () => {
     const onEdit = vi.fn()
     const { rerender } = render(<AnswerInput {...props} pending={false} onEdit={onEdit} />)
