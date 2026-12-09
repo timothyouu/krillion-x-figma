@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { ensureSession, finishPrompt, getMyProgress, startPrompt, submitAnswer } from '../../lib/api'
+import { completeAnswer, ensureSession, finishPrompt, getMyProgress, startPrompt, submitAnswer } from '../../lib/api'
 import { ApiError, toApiError } from '../../lib/errors'
 import { gameSlug } from '../../lib/supabase'
 import { diveReducer, initialDiveState, type DiveState } from './diveMachine'
@@ -16,6 +16,7 @@ export interface DiveControls {
   state: DiveState
   countdownLeft: number | null
   submit: (answer: string) => void
+  complete: (prefix: string, signal: AbortSignal) => Promise<string | null>
   editAnswer: () => void
   start: () => void
   descend: () => void
@@ -184,5 +185,11 @@ export function useDive(autoStart: boolean): DiveControls {
 
   const editAnswer = useCallback(() => dispatch({ type: 'edit_answer' }), [])
 
-  return { state, countdownLeft, submit, editAnswer, start, descend, retry }
+  const complete = useCallback((prefix: string, signal: AbortSignal) => {
+    const current = stateRef.current
+    if (current.phase !== 'answering' || current.correction) return Promise.resolve(null)
+    return completeAnswer(slug, current.round, prefix, signal)
+  }, [slug])
+
+  return { state, countdownLeft, submit, complete, editAnswer, start, descend, retry }
 }

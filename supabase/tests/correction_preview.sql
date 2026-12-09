@@ -95,6 +95,8 @@ do $$
 declare
   confirmation text;
 begin
+  assert public.complete_answer('correction-preview-test', 3, 'collaboration too') is null,
+    'An expired round does not offer completion';
   foreach confirmation in array array[null, 'Collaboration tools'] loop
     begin
       perform public.submit_answer_with_preview('correction-preview-test', 3, 'colaboraton tools', confirmation);
