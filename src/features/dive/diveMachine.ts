@@ -5,6 +5,7 @@
 //                                                       │                     └─ no echo → answering
 //                                                       └─ time up → finishing → reveal (nothing landed)
 // reveal → descend → starting (next round)   reveal (last round) → descend → finished (/results)
+import { displayedAnswer } from '../../lib/answerDisplay'
 import { readClock, serverToLocalMs } from '../../lib/clock'
 import type { ApiErrorCode } from '../../lib/errors'
 import { isTierKey } from '../../lib/tiers'
@@ -27,6 +28,7 @@ export interface RevealData {
   accepted: boolean
   answer: string | null
   yourInput: string | null
+  shortcut?: boolean
   tier: TierKey | null
   tierLabel: string | null
   tierDescription: string | null
@@ -246,6 +248,7 @@ export function diveReducer(state: DiveState, event: DiveEvent): DiveState {
           accepted: r.accepted,
           answer: r.answer,
           yourInput: r.your_input,
+          shortcut: r.shortcut,
           tier,
           tierLabel: r.tier_label,
           tierDescription: r.tier_description,
@@ -262,7 +265,7 @@ export function diveReducer(state: DiveState, event: DiveEvent): DiveState {
         ? {
             round: state.reveal.round,
             theme: state.prompt?.theme ?? '',
-            answer: state.reveal.accepted ? state.reveal.answer : null,
+            answer: state.reveal.accepted ? displayedAnswer(state.reveal) : null,
             tier: state.reveal.accepted ? state.reveal.tier : null,
           }
         : null

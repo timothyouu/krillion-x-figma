@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { VERDICT_LEAD_MS, VERDICT_STAGGER_MS, sinkDurationMs } from '../features/dive/diveMotion'
 import type { RevealData } from '../features/dive/diveMachine'
+import { displayedAnswer } from '../lib/answerDisplay'
 import { formatDepth, getTier } from '../lib/tiers'
 import { Nametag } from './Nametag'
 import { Stamp } from './Stamp'
@@ -31,7 +32,9 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
   const tier = landed && reveal.tier ? getTier(reveal.tier) : null
   // The verdict waits for the chip to land so the fall carries the suspense.
   const landMs = tier && !reducedMotion ? sinkDurationMs(reveal.tier) : 0
-  const typedDifferently = landed && reveal.yourInput && normalize(reveal.yourInput) !== normalize(reveal.answer)
+  const answer = displayedAnswer(reveal)
+  const shortcutAction = landed && reveal.shortcut && answer !== reveal.answer ? reveal.answer : null
+  const typedDifferently = landed && !reveal.shortcut && reveal.yourInput && normalize(reveal.yourInput) !== normalize(answer)
   const heavy = tier !== null && tier.points >= 85
 
   const verdictMotion = {
@@ -58,7 +61,7 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
           <TierLadder
             figpalSlug={figpalSlug}
             tier={landed ? reveal.tier : null}
-            chipText={landed ? (reveal.answer ?? '') : 'nothing landed'}
+            chipText={landed ? (answer ?? '') : 'nothing landed'}
             typedText={typedDifferently ? reveal.yourInput : null}
             cornerStamp={landed && reveal.points >= 60}
             round={reveal.round}
@@ -90,10 +93,11 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
               {tier ? tier.word : 'nothing landed'}
             </h2>
           </div>
-          {tier && reveal.answer ? (
-            <p className="reveal-line font-mono text-[20px] leading-snug break-words sm:text-[22px]" style={lineDelay(1)}>
-              {reveal.answer}
-            </p>
+          {tier && answer ? (
+            <div className="reveal-line" style={lineDelay(1)}>
+              <p className="font-mono text-[20px] leading-snug break-words sm:text-[22px]">{answer}</p>
+              {shortcutAction ? <p className="text-[15px] text-ink-soft">{shortcutAction}</p> : null}
+            </div>
           ) : null}
           <p className="reveal-line font-mono text-[18px] uppercase sm:text-[20px]" style={lineDelay(2)}>
             +{reveal.points} pts

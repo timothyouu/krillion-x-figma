@@ -58,6 +58,7 @@ export interface RoundOutcome {
   timed_out: boolean
   answer: string | null
   your_input: string | null
+  shortcut?: boolean
   tier: TierKey | null
   tier_label: string | null
   tier_description: string | null

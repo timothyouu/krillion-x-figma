@@ -34,6 +34,16 @@ describe('RevealCard', () => {
     expect(screen.getByText(/Autocorrected from/)).toBeInTheDocument()
   })
 
+  it('shows a shortcut as typed with its action and no correction animation', () => {
+    const { container } = render(
+      <RevealCard reveal={{ ...landed, answer: 'Actions', yourInput: 'cmd k', shortcut: true }} roundCount={5} promptText={null} />,
+    )
+    expect(screen.getByTestId('tier-chip')).toHaveTextContent('cmd k')
+    expect(screen.getByText('Actions')).toBeInTheDocument()
+    expect(screen.queryByText(/Autocorrected from/)).toBeNull()
+    expect(container.querySelector('.chip-autocorrect')).toBeNull()
+  })
+
   it('does not autocorrect when only the letter case differs', () => {
     const { container } = render(<RevealCard reveal={{ ...landed, yourInput: 'answer_placeholder' }} roundCount={5} promptText={null} />)
     expect(container.querySelector('.chip-autocorrect')).toBeNull()

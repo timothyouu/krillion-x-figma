@@ -4,6 +4,13 @@ import { describeEntry, toRoundEntry } from './roundEntry'
 const base = { round: 2, theme: 'Plugins', prompt: 'Name a plugin' }
 
 describe('toRoundEntry', () => {
+  it('keeps a shortcut as typed and shows its action as context', () => {
+    const entry = toRoundEntry({ ...base, accepted: true, tier: 'common', answer: 'Actions', your_input: 'Control K', shortcut: true })
+    expect(entry.answer).toBe('Control K')
+    expect(entry.shortcutAction).toBe('Actions')
+    expect(entry.autocorrectedFrom).toBeNull()
+  })
+
   it('summarises a landed answer', () => {
     const entry = toRoundEntry({ ...base, accepted: true, tier: 'rare', answer: 'Stark', your_input: 'stark ', points: 60, depth_m: 600 })
     expect(entry.tier?.key).toBe('rare')
