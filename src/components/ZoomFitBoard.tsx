@@ -417,6 +417,7 @@ export const RoundEntryPanel = memo(function RoundEntryPanel({ entry }: { entry:
         <Stamp tier={entry.stamp} size={56} rotate={8} press className="shrink-0" />
       </div>
       <p className="font-mono text-[20px] leading-snug break-words">{tier ? entry.answer : 'nothing landed'}</p>
+      {entry.shortcutAction ? <p className="text-[15px] text-ink-soft">{entry.shortcutAction}</p> : null}
       <p className="font-mono text-[15px] uppercase tabular">
         {tier ? (
           <>

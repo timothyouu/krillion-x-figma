@@ -1,3 +1,4 @@
+import { displayedAnswer } from '../../lib/answerDisplay'
 import { formatDepth, getTier, isTierKey, type TierInfo } from '../../lib/tiers'
 import type { ResultsRound, TierKey } from '../../lib/types'
 
@@ -9,6 +10,7 @@ export interface RoundEntry {
   tier: TierInfo | null
   stamp: TierKey | 'no_echo'
   answer: string | null
+  shortcutAction: string | null
   points: number
   depth: number
   /** "+60 · 600 px" or "nothing landed". */
@@ -25,8 +27,9 @@ export function toRoundEntry(r: ResultsRound): RoundEntry {
   const tier = r.accepted && isTierKey(r.tier) ? getTier(r.tier) : null
   const points = tier ? (r.points ?? 0) : 0
   const depth = tier ? (r.depth_m ?? 0) : 0
-  const answer = tier ? (r.answer ?? null) : null
+  const canonical = tier ? (r.answer ?? null) : null
   const typed = r.your_input ?? null
+  const answer = tier ? displayedAnswer({ answer: canonical, yourInput: typed, shortcut: r.shortcut }) : null
   return {
     round: r.round,
     theme: r.theme,
@@ -34,10 +37,11 @@ export function toRoundEntry(r: ResultsRound): RoundEntry {
     tier,
     stamp: tier ? tier.key : 'no_echo',
     answer,
+    shortcutAction: r.shortcut && answer !== canonical ? canonical : null,
     points,
     depth,
     scoreLine: tier ? `+${points} · ${formatDepth(depth)}` : 'nothing landed',
-    autocorrectedFrom: tier && typed && normalize(typed) !== normalize(answer) ? typed : null,
+    autocorrectedFrom: tier && !r.shortcut && typed && normalize(typed) !== normalize(answer) ? typed : null,
   }
 }
 
