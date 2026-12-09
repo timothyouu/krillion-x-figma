@@ -56,6 +56,11 @@ cross join (values
 ) as fixture(answer, phrases)
 where a.prompt_id = p.id and a.answer = fixture.answer and g.slug = 'answer-matching-test';
 
+update private.accepted_answers a
+set correction_aliases = array['coauthor with peers']
+from private.prompts p join public.games g on g.id = p.game_id
+where a.prompt_id = p.id and a.answer = 'Collaboration tools' and g.slug = 'answer-matching-test';
+
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000091', true);
 do $$ begin
   assert private.normalize_answer('⌘+') = 'cmd plus';
@@ -122,6 +127,10 @@ begin
   assert public.complete_answer(game, 4, 'collaboration to') is null, 'An odd second-word length rounds up';
   assert public.complete_answer(game, 4, 'collaboration too') = 'collaboration tools', 'Half of the second word is enough';
   assert public.complete_answer(game, 4, 'work toge') = 'work together controls', 'Configured answer phrases are eligible';
+  assert public.complete_answer(game, 4, 'coauthor wi') is null, 'Correction-only wording does not create autocomplete';
+  result := public.submit_answer_with_preview(game, 4, 'coauthor with peers', null);
+  assert result ->> 'suggestion' = 'Collaboration tools' and not (result ?| array['points', 'tier']),
+    'Correction-only wording suggests the intended answer after submission';
   assert public.submit_answer_with_preview(game, 4, 'compnants', null) ->> 'suggestion' = 'Components', 'Two typos in a medium-length answer';
   assert public.submit_answer_with_preview(game, 4, 'compon', null) ->> 'suggestion' = 'Components', 'A substantial fragment can prompt a unique suggestion';
   assert public.submit_answer_with_preview(game, 4, 'comp', null) ->> 'reason' = 'no_echo', 'A blind four-letter fragment does not reveal a long answer';
