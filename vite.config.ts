@@ -1,10 +1,34 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'vercel-web-analytics',
+      apply: 'build',
+      transformIndexHtml() {
+        const env = loadEnv(mode, '.', ['VERCEL_ENV', 'VERCEL_OBSERVABILITY_CLIENT_CONFIG'])
+        if (env.VERCEL_ENV !== 'production') return
+
+        const { analytics } = JSON.parse(env.VERCEL_OBSERVABILITY_CLIENT_CONFIG || '{}') as {
+          analytics?: { scriptSrc?: string; viewEndpoint?: string }
+        }
+        return [{
+          tag: 'script',
+          attrs: {
+            defer: true,
+            src: analytics?.scriptSrc ?? '/_vercel/insights/script.js',
+            ...(analytics?.viewEndpoint && { 'data-view-endpoint': analytics.viewEndpoint }),
+          },
+          injectTo: 'head-prepend',
+        }]
+      },
+    },
+  ],
   build: {
     rollupOptions: {
       output: {
@@ -24,4 +48,4 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
   },
-})
+}))
