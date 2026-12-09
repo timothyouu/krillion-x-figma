@@ -3,6 +3,10 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+function resolveAnalyticsPath(path: string): string {
+  return /^(?:\/|https?:\/\/)/.test(path) ? path : `/${path}`
+}
+
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
@@ -17,12 +21,14 @@ export default defineConfig(({ mode }) => ({
         const { analytics } = JSON.parse(env.VERCEL_OBSERVABILITY_CLIENT_CONFIG || '{}') as {
           analytics?: { scriptSrc?: string; viewEndpoint?: string }
         }
+        const scriptSrc = resolveAnalyticsPath(analytics?.scriptSrc ?? '/_vercel/insights/script.js')
+        const viewEndpoint = analytics?.viewEndpoint
         return [{
           tag: 'script',
           attrs: {
             defer: true,
-            src: analytics?.scriptSrc ?? '/_vercel/insights/script.js',
-            ...(analytics?.viewEndpoint && { 'data-view-endpoint': analytics.viewEndpoint }),
+            src: scriptSrc,
+            ...(viewEndpoint && { 'data-view-endpoint': resolveAnalyticsPath(viewEndpoint) }),
           },
           injectTo: 'head-prepend',
         }]
