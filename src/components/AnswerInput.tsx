@@ -10,6 +10,7 @@ import { Timer } from './Timer'
 import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 
 const SNAP_BACK_MS = 260
+const COMPLETION_DELAY_MS = 180
 /** Resting offset of the picked-up answer (matches the end of the answer-pickup keyframes). */
 const LIFT_OFFSET = { x: 4, y: -14 }
 
@@ -25,18 +26,31 @@ interface AnswerInputProps {
   prompt: DivePrompt | null
   correction?: AnswerCorrection | null
   onEdit?: () => void
+  onComplete?: (prefix: string, signal: AbortSignal) => Promise<string | null>
   onSubmit: (answer: string) => void
 }
 
 type Lift = { text: string; returning: boolean }
+type Completion = { prefix: string; resetKey: string; text: string }
+
+function caretAtEnd(input: HTMLInputElement): boolean {
+  return input.selectionStart === input.value.length && input.selectionEnd === input.value.length
+}
 
 /** Oscar's bottom nav (108:12991): timer, answer box with selection handles, time bar, ENTER. */
-export function AnswerInput({ resetKey, disabled, checking, seconds, pending, expired = false, prompt, correction, onEdit, onSubmit }: AnswerInputProps) {
+export function AnswerInput({ resetKey, disabled, checking, seconds, pending, expired = false, prompt, correction, onEdit, onComplete, onSubmit }: AnswerInputProps) {
   const [value, setValue] = useState('')
   const [lift, setLift] = useState<Lift | null>(null)
+  const [completion, setCompletion] = useState<Completion | null>(null)
+  const [atEnd, setAtEnd] = useState(true)
+  const [composing, setComposing] = useState(false)
+  const [scrollLeft, setScrollLeft] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const liftRef = useRef<HTMLSpanElement>(null)
   const urgent = !pending && !expired && seconds <= 5 && seconds > 0
+  const canComplete = !disabled && !pending && !expired && !correction && atEnd && !composing
+  const completionText = canComplete && completion?.resetKey === resetKey && completion.prefix === value
+    ? completion.text : null
 
   useEffect(() => {
     setValue('')
@@ -45,6 +59,32 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
   useEffect(() => {
     if (!disabled) inputRef.current?.focus()
   }, [disabled, resetKey])
+
+  useEffect(() => {
+    if (!onComplete || !canComplete || value.trimStart().length < 3 || value.length >= 100) return
+    const request = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const text = await onComplete(value, request.signal)
+        if (request.signal.aborted) return
+        setCompletion(text && text.length > value.length && text.length <= 100 && text.startsWith(value)
+          ? { prefix: value, resetKey, text } : null)
+      } catch {
+        // Typing and submitting continue if the suggestion request fails.
+      }
+    }, COMPLETION_DELAY_MS)
+    return () => {
+      window.clearTimeout(timer)
+      request.abort()
+    }
+  }, [canComplete, onComplete, resetKey, value])
+
+  function acceptCompletion() {
+    if (!completionText) return
+    setValue(completionText)
+    setCompletion(null)
+    inputRef.current?.focus()
+  }
 
   // Record where the lifted answer hovers so the reveal can carry it to the tier ladder.
   useLayoutEffect(() => {
@@ -89,29 +129,60 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
             <label className="sr-only" htmlFor="answer">
               Your answer
             </label>
-            <input
-              ref={inputRef}
-              id="answer"
-              name="answer"
-              type="text"
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint={correction ? 'done' : 'go'}
-              aria-describedby={correction ? 'answer-correction' : undefined}
-              maxLength={100}
-              value={value}
-              disabled={disabled && !checking}
-              aria-readonly={checking || undefined}
-              onChange={(event) => {
-                if (disabled) return
-                setValue(event.target.value)
-                if (correction) onEdit?.()
-              }}
-              placeholder={pending ? 'GET READY' : 'YOUR ANSWER'}
-              className={'h-[51px] w-full bg-paper pl-5 pr-3 font-mono text-[20px] text-ink outline-none placeholder:text-ink-soft disabled:text-mute' + (lifted ? ' text-transparent!' : '') + (lift ? ' placeholder:text-transparent' : '')}
-            />
+            <div className="relative">
+              <input
+                ref={inputRef}
+                id="answer"
+                name="answer"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint={correction ? 'done' : 'go'}
+                aria-autocomplete={onComplete ? 'inline' : undefined}
+                aria-keyshortcuts={completionText ? 'Tab ArrowRight' : undefined}
+                aria-describedby={correction ? 'answer-correction' : completionText ? 'answer-completion' : undefined}
+                maxLength={100}
+                value={value}
+                disabled={disabled && !checking}
+                aria-readonly={checking || undefined}
+                onFocus={(event) => setAtEnd(caretAtEnd(event.currentTarget))}
+                onBlur={() => setAtEnd(false)}
+                onSelect={(event) => setAtEnd(caretAtEnd(event.currentTarget))}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
+                onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}
+                onKeyDown={(event) => {
+                  if (!completionText || event.nativeEvent.isComposing) return
+                  if (event.key === 'Escape') {
+                    setCompletion(null)
+                    return
+                  }
+                  if ((event.key === 'Tab' || event.key === 'ArrowRight') &&
+                      !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey &&
+                      caretAtEnd(event.currentTarget)) {
+                    event.preventDefault()
+                    acceptCompletion()
+                  }
+                }}
+                onChange={(event) => {
+                  if (disabled) return
+                  setValue(event.currentTarget.value)
+                  setAtEnd(caretAtEnd(event.currentTarget))
+                  if (correction) onEdit?.()
+                }}
+                placeholder={pending ? 'GET READY' : 'YOUR ANSWER'}
+                className={'h-[51px] w-full bg-paper pl-5 pr-3 font-mono text-[20px] text-ink outline-none placeholder:text-ink-soft disabled:text-mute' + (lifted ? ' text-transparent!' : '') + (lift ? ' placeholder:text-transparent' : '')}
+              />
+              {completionText ? (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-5 right-3 flex items-center overflow-hidden whitespace-pre font-mono text-[20px] text-ink-soft">
+                  <span style={{ transform: `translateX(-${scrollLeft}px)` }}>
+                    <span className="invisible">{value}</span>{completionText.slice(value.length)}
+                  </span>
+                </span>
+              ) : null}
+            </div>
             {lift ? (
               <span
                 key={lift.returning ? 'return' : 'lift'}
@@ -141,6 +212,21 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
           <p id="answer-correction" className="mt-2.5 w-fit max-w-full rounded-sm bg-select-ice px-3 py-2 text-[14px] leading-snug wrap-anywhere text-select-deep sm:text-[15px]">
             Did you mean <strong className="font-semibold text-ink">{correction.suggestion}</strong>?
           </p>
+        ) : completionText ? (
+          <>
+            <span id="answer-completion" className="sr-only">Suggestion {completionText}. Press Tab or right arrow to fill.</span>
+            <button
+              type="button"
+              aria-label={`Use suggestion ${completionText}`}
+              className="mt-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-sm px-2 text-left text-sm text-select-deep hover:bg-select-ice focus-visible:outline-2"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={acceptCompletion}
+            >
+              <span className="truncate sm:hidden">{completionText}</span>
+              <span className="hidden sm:inline">Use suggestion</span>
+              <kbd className="hidden rounded border px-1 font-mono text-xs sm:inline">Tab</kbd>
+            </button>
+          </>
         ) : null}
       </div>
     </div>

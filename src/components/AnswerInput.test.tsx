@@ -68,6 +68,54 @@ describe('answer correction', () => {
   })
 })
 
+describe('inline answer completion', () => {
+  it.each(['Tab', 'ArrowRight'])('previews a suffix and fills it with %s without submitting', async (key) => {
+    const onSubmit = vi.fn()
+    const onComplete = vi.fn().mockResolvedValue('keycap keychain')
+    render(<AnswerInput {...props} pending={false} onComplete={onComplete} onSubmit={onSubmit} />)
+    const input = screen.getByRole('textbox', { name: 'Your answer' })
+
+    fireEvent.change(input, { target: { value: 'keycap keyc' } })
+    expect(onComplete).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(200))
+
+    expect(onComplete).toHaveBeenCalledWith('keycap keyc', expect.any(AbortSignal))
+    expect(input).toHaveValue('keycap keyc')
+    expect(input).toHaveAccessibleDescription(/suggestion keycap keychain/i)
+    fireEvent.keyDown(input, { key })
+    expect(input).toHaveValue('keycap keychain')
+    expect(input).toHaveFocus()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }))
+    expect(onSubmit).toHaveBeenCalledWith('keycap keychain')
+  })
+
+  it('ignores a late response after editing and lets a tap fill the current suggestion', async () => {
+    let resolveOld: ((text: string) => void) | undefined
+    const onComplete = vi.fn<(prefix: string, signal: AbortSignal) => Promise<string | null>>()
+      .mockImplementationOnce(() => new Promise<string>((resolve) => { resolveOld = resolve }))
+      .mockResolvedValueOnce('maple tee')
+    const { rerender } = render(<AnswerInput {...props} pending={false} onComplete={onComplete} />)
+    const input = screen.getByRole('textbox', { name: 'Your answer' })
+
+    fireEvent.change(input, { target: { value: 'keycap keyc' } })
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    fireEvent.change(input, { target: { value: 'maple te' } })
+    expect(onComplete.mock.calls[0]?.[1].aborted).toBe(true)
+    await act(() => vi.advanceTimersByTimeAsync(200))
+    await act(async () => { resolveOld?.('keycap keychain') })
+
+    expect(input).toHaveAccessibleDescription(/suggestion maple tee/i)
+    fireEvent.click(screen.getByRole('button', { name: /use suggestion/i }))
+    expect(input).toHaveValue('maple tee')
+    expect(input).toHaveFocus()
+    rerender(<AnswerInput {...props} resetKey="2-0" pending disabled onComplete={onComplete} />)
+    expect(input).toHaveValue('')
+    expect(screen.queryByRole('button', { name: /use suggestion/i })).not.toBeInTheDocument()
+  })
+})
+
 describe('answer-window progress', () => {
   it('uses one transform animation from the server fraction and keeps it through digit changes', () => {
     const { container, rerender } = render(<AnswerInput {...props} pending />)

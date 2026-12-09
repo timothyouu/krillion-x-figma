@@ -46,12 +46,13 @@ export function ensureSession(): Promise<void> {
   return sessionPromise
 }
 
-async function callRpc<T>(fn: string, args: Record<string, unknown>): Promise<Timed<T>> {
+async function callRpc<T>(fn: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Timed<T>> {
   const client = requireClient()
   const sentAt = Date.now()
   let result: { data: unknown; error: { message: string } | null }
   try {
-    result = await client.rpc(fn, args)
+    const request = client.rpc(fn, args)
+    result = await (signal ? request.abortSignal(signal) : request)
   } catch (err) {
     throw toApiError(err)
   }
@@ -104,6 +105,15 @@ export async function submitAnswer(gameSlug: string, round: number, answer: stri
   })
   if (response.data.accepted) normalizeLegacyTier(response.data)
   return response
+}
+
+export async function completeAnswer(gameSlug: string, round: number, prefix: string, signal: AbortSignal): Promise<string | null> {
+  const { data } = await callRpc<string | null>('complete_answer', {
+    p_game_slug: gameSlug,
+    p_round: round,
+    p_prefix: prefix,
+  }, signal)
+  return data
 }
 
 export async function finishPrompt(gameSlug: string, round: number): Promise<RoundResolvedResponse> {

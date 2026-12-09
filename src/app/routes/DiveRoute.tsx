@@ -66,7 +66,7 @@ export function DiveRoute() {
   const mainRef = useRef<HTMLElement>(null)
   const answerArea = useRef<HTMLDivElement>(null)
   const [outgoing, setOutgoing] = useState<{ state: DiveState; pose: NonNullable<ReturnType<typeof capturePanPose>> } | null>(null)
-  const { state, countdownLeft, submit, editAnswer, start, descend, retry } = useDive(readAutoStart(location.state))
+  const { state, countdownLeft, submit, complete, editAnswer, start, descend, retry } = useDive(readAutoStart(location.state))
   useAnswerViewport(answerArea, state.phase === 'answering' || state.phase === 'checking')
   const lastReveal = state.phase === 'reveal' && (state.reveal?.finished || state.round >= state.roundCount)
   const noEchoByErrand = useNoEchoErrand(answerArea, noEchoId(state), state.round + state.attempt)
@@ -162,6 +162,7 @@ export function DiveRoute() {
           answerArea={answerArea}
           submit={submit}
           editAnswer={editAnswer}
+          complete={complete}
           start={startPanning}
           descend={advance}
         />
@@ -221,11 +222,12 @@ interface DiveBodyProps {
   answerArea: RefObject<HTMLDivElement | null>
   submit: (answer: string) => void
   editAnswer: () => void
+  complete: (prefix: string, signal: AbortSignal) => Promise<string | null>
   start: (event: MouseEvent<HTMLButtonElement>) => void
   descend: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
-function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit, editAnswer, start, descend }: DiveBodyProps) {
+function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit, complete, editAnswer, start, descend }: DiveBodyProps) {
   const live = state.phase === 'countdown' || state.phase === 'answering' || state.phase === 'checking'
   const clock = useCountdown(state.prompt, live)
   const lastRound = state.reveal?.finished || state.round >= state.roundCount
@@ -298,6 +300,7 @@ function DiveBody({ state, countdownLeft, sinkTime, reaction, answerArea, submit
           prompt={prompt}
           correction={state.correction}
           onEdit={editAnswer}
+          onComplete={complete}
           onSubmit={submit}
         />
       </div>
