@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { announceHighFive } from '../lib/motion/events'
+import { playSound } from '../lib/sound'
 import { cleanDisplayName } from '../lib/names'
 import { HighFiveHand } from './HighFiveHand'
 
@@ -202,6 +203,7 @@ export const CanvasPlayerCursor = memo(function CanvasPlayerCursor({ nickname }:
       const id = ++impactId
       const center = { x: (player.x + partner.x) / 2, y: (player.y + partner.y) / 2 }
       announceHighFive({ partner: partner.element, at: center })
+      playSound('highFive')
       setImpact({
         id,
         center,

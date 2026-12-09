@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { BoardLink } from '../../components/BoardLink'
 import { FigPalStage } from '../../components/FigPalStage'
 import { LeaderboardRow } from '../../components/LeaderboardRow'
+import { SoundToggle } from '../../components/SoundToggle'
 import { Stamp } from '../../components/Stamp'
 import { usePrefersReducedMotion } from '../../components/usePrefersReducedMotion'
 import { loadDraft, type PlayerDraft } from '../../lib/playerDraft'
@@ -10,6 +11,7 @@ import { useLeaderboard } from '../../features/leaderboard/useLeaderboard'
 import { describeError } from '../../lib/errors'
 import { flySelection, type Box, type Flight } from '../../lib/motion/flySelection'
 import { canAnimate, prefersReducedMotion } from '../../lib/motion/reducedMotion'
+import { playSound } from '../../lib/sound'
 import type { LeaderboardBoard } from '../../features/leaderboard/reconcileBoard'
 
 const ROUND_COUNT = 5
@@ -35,6 +37,7 @@ export function LeaderboardRoute() {
         <nav aria-label="Board navigation" className="flex flex-wrap items-center gap-2">
           <BoardLink to="/">Home</BoardLink>
           {data?.me?.finished ? <BoardLink to="/results">Your results</BoardLink> : null}
+          <SoundToggle />
         </nav>
       </header>
 
@@ -158,6 +161,14 @@ const RankedRows = memo(function RankedRows({ rows, me, draft }: Pick<Leaderboar
     }))
     const before = previous.current
     previous.current = positions
+    // One light ping per poll when any ranked row changed place (not on the first load).
+    for (const [row, top] of positions) {
+      const oldTop = before.get(row)
+      if (oldTop !== undefined && oldTop !== top) {
+        playSound('leaderboard')
+        break
+      }
+    }
     if (reducedMotion) return
 
     const animations: Animation[] = []

@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, typ
 import { createPortal } from 'react-dom'
 import { Stamp } from '../../components/Stamp'
 import { prefersReducedMotion } from '../../lib/motion/reducedMotion'
+import { playSound } from '../../lib/sound'
 import './home-motion.css'
 import { STICKER_SIZE, TRAY_KINDS, type HomeSticker, type StickerBoard, type TrayKind } from './useStickerBoard'
 
@@ -155,6 +156,7 @@ export const StickerTray = memo(function StickerTray({ board }: { board: Sticker
     const overTray = tray !== undefined && event.clientX >= tray.left && event.clientX <= tray.right && event.clientY >= tray.top && event.clientY <= tray.bottom
     if (event.type === 'pointerup') pointRef.current = { x: event.clientX, y: event.clientY }
     if (event.type === 'pointerup' && !overTray && placeAt(drag.kind, event.clientX, event.clientY)) {
+      playSound('stamp')
       endGhost()
       setPickerOpen(false)
       toggleRef.current?.focus({ preventScroll: true })
@@ -204,7 +206,9 @@ export const StickerTray = memo(function StickerTray({ board }: { board: Sticker
     }
     // Enter, Space and assistive-technology clicks place a stamp into a margin slot.
     if (event.detail === 0) {
-      announce(placeInNextSlot(kind) ? 'Stamp placed' : 'No room for another stamp')
+      const placed = placeInNextSlot(kind)
+      if (placed) playSound('stamp')
+      announce(placed ? 'Stamp placed' : 'No room for another stamp')
       return
     }
     setArmed(kind)
@@ -298,6 +302,7 @@ export const StickerTray = memo(function StickerTray({ board }: { board: Sticker
     function drop(x: number, y: number, heldMs = 0) {
       if (!armed) return false
       const placed = placeAt(armed, x, y, stampSize(heldMs))
+      if (placed) playSound('stamp')
       announce(placed ? 'Stamp placed' : 'No room for another stamp')
       return placed
     }

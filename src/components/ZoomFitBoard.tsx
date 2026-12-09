@@ -18,6 +18,7 @@ import { Nametag } from './Nametag'
 import { REPLAY_TRACK_WIDTH, ReplayTrack } from './ReplayTrack'
 import { Stamp } from './Stamp'
 import { usePrefersReducedMotion } from './usePrefersReducedMotion'
+import { playSound } from '../lib/sound'
 import '../features/results/results-motion.css'
 
 const ENTRY_ZOOM = 1.4
@@ -91,6 +92,8 @@ function useIntro(surfacing: boolean, count: number, measured: boolean): [Intro,
 
   useEffect(() => {
     if (intro !== 'run') return
+    // The arrival pull-back is a Zoom to fit of its own.
+    playSound('zoomFit')
     const timer = window.setTimeout(() => setIntro('done'), INTRO_MS + 60)
     return () => window.clearTimeout(timer)
   }, [intro])
@@ -189,6 +192,7 @@ export function ZoomFitBoard({ entries, selectedRound, onSelectRound, surfacing,
 
   const zoomToFit = useCallback(() => {
     const open = selectedRound ?? (replayActive ? replayState.round : null)
+    playSound('zoomFit')
     finishIntro()
     if (selectedRound !== null) onSelectRound(null)
     skipReplay()
