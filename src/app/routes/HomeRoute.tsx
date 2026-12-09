@@ -8,6 +8,7 @@ import { FigPalAvatar } from '../../components/FigPalAvatar'
 import { FigPalPicker } from '../../components/FigPalPicker'
 import { FigPalStage } from '../../components/FigPalStage'
 import { SelectionFrame } from '../../components/SelectionFrame'
+import { SoundToggle } from '../../components/SoundToggle'
 import { Stamp } from '../../components/Stamp'
 import { LoadingScreen } from '../../components/StatusPanel'
 import { ensureSession, getMyProgress, joinGame } from '../../lib/api'
@@ -20,6 +21,7 @@ import { useStickerBoard } from '../../features/home/useStickerBoard'
 import { DEFAULT_FIGPAL, getFigPal } from '../../lib/figpals'
 import { DISPLAY_NAME_MAX, cleanDisplayName } from '../../lib/names'
 import { loadDraft, saveDraft } from '../../lib/playerDraft'
+import { playSound } from '../../lib/sound'
 import { gameSlug } from '../../lib/supabase'
 import type { GameInfo, PlayerSummary } from '../../lib/types'
 import { preloadDiveRoute } from './lazyRoutes'
@@ -78,6 +80,7 @@ export function HomeRoute() {
   const selectFigpal = useCallback((slug: string) => {
     beforeSelect(slug)
     setFigpal(slug)
+    playSound('select')
   }, [beforeSelect])
 
   useEffect(() => {
@@ -129,6 +132,7 @@ export function HomeRoute() {
         <nav data-stamp-avoid="" aria-label="Board navigation" className="absolute right-4 top-2 z-20 flex items-center gap-2 sm:right-8 sm:top-4">
           <HomeCredits />
           <BoardLink to="/leaderboard" live>Leaderboard</BoardLink>
+          <SoundToggle />
         </nav>
       ) : null}
       {!pickerOpen ? <CanvasPlayerCursor nickname={name} /> : null}

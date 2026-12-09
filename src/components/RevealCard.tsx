@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { VERDICT_LEAD_MS, VERDICT_STAGGER_MS, sinkDurationMs } from '../features/dive/diveMotion'
 import type { RevealData } from '../features/dive/diveMachine'
 import { displayedAnswer } from '../lib/answerDisplay'
+import { useSoundCue } from '../lib/sound'
 import { formatDepth, getTier } from '../lib/tiers'
 import { Nametag } from './Nametag'
 import { Stamp } from './Stamp'
@@ -36,6 +37,8 @@ export function RevealCard({ reveal, roundCount, promptText, figpalSlug = 'figgy
   const shortcutAction = landed && reveal.shortcut && answer !== reveal.answer ? reveal.answer : null
   const typedDifferently = landed && !reveal.shortcut && reveal.yourInput && normalize(reveal.yourInput) !== normalize(answer)
   const heavy = tier !== null && tier.points >= 85
+  // An answer matched as a typed keyboard shortcut (e.g. Cmd+R) gets a quick action click.
+  useSoundCue(landed && reveal.shortcut && !exiting ? `shortcut-${reveal.round}` : null, 'shortcut')
 
   const verdictMotion = {
     '--land-at': landMs + 'ms',

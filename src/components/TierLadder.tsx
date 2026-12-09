@@ -1,8 +1,9 @@
-import { memo, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import '../features/dive/play-motion.css'
 import { FALL_CURVE, peekLift, pickupTravelMs, sinkDurationMs, waypointTime } from '../features/dive/diveMotion'
 import { useRareStampErrand } from '../features/dive/useRevealErrands'
 import { canAnimate, prefersReducedMotion } from '../lib/motion/reducedMotion'
+import { playSound } from '../lib/sound'
 import { TIERS, formatDepth } from '../lib/tiers'
 import type { TierKey } from '../lib/types'
 import { FigPalAvatar } from './FigPalAvatar'
@@ -35,6 +36,7 @@ export function TierLadder({ tier, chipText, typedText = null, figpalSlug, corne
   const stamp = useRef<HTMLSpanElement>(null)
   useCarryFromAnswerBox(chip, !exiting && tier !== null, duration)
   useContactSquash(squash, !exiting && tier !== null, duration)
+  useTierSounds(tier, !exiting, duration)
   useRareStampErrand(chip, stamp, !exiting && cornerStamp && tier !== null, duration, round)
   return (
     <TierTrack
@@ -186,6 +188,30 @@ function useContactSquash(squash: RefObject<HTMLDivElement | null>, active: bool
     )
     return () => animation.cancel()
   }, [squash, active, landMs])
+}
+
+/**
+ * One rising pop as the chip reaches each tier row (the same times the waypoint dots light up),
+ * then a sparkle on the stamp's contact for deep cut and figillion. Reduced motion skips the
+ * fall, so it plays just the landing pop. Cancelled when the reveal pans away.
+ */
+function useTierSounds(tier: TierKey | null, active: boolean, sinkMs: number) {
+  useEffect(() => {
+    const index = TIERS.findIndex((entry) => entry.key === tier)
+    const landed = TIERS[index]
+    if (!active || !landed) return
+    const reduced = prefersReducedMotion()
+    const timers: number[] = []
+    const at = (ms: number, play: () => void) => timers.push(window.setTimeout(play, ms))
+    for (let row = reduced ? index : 0; row <= index; row += 1) {
+      const step = row
+      at(reduced ? 0 : waypointTime((row + 1) / (index + 1), sinkMs), () => playSound('tierPop', { step }))
+    }
+    if (landed.points >= 85) {
+      at(reduced ? 90 : sinkMs + STAMP_CONTACT_MS, () => playSound('sparkle', { step: landed.key === 'figillion' ? 1 : 0 }))
+    }
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [tier, active, sinkMs])
 }
 
 /** The connector runs in the space below the landed chip and tier labels. */

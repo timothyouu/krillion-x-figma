@@ -4,6 +4,7 @@ import { clearLift, rememberLift } from '../features/dive/diveMotion'
 import { readClock } from '../lib/clock'
 import type { AnswerCorrection } from '../lib/types'
 import { canAnimate } from '../lib/motion/reducedMotion'
+import { playSound, useSoundCue } from '../lib/sound'
 import { FigButton } from './FigButton'
 import { SelectionFrame } from './SelectionFrame'
 import { Timer } from './Timer'
@@ -79,11 +80,14 @@ export function AnswerInput({ resetKey, disabled, checking, seconds, pending, ex
     }
   }, [canComplete, onComplete, resetKey, value])
 
+  useSoundCue(completionText ? `${resetKey}:${completionText}` : null, 'suggest')
+
   function acceptCompletion() {
     if (!completionText) return
     setValue(completionText)
     setCompletion(null)
     inputRef.current?.focus()
+    playSound('suggestPick')
   }
 
   // Record where the lifted answer hovers so the reveal can carry it to the tier ladder.

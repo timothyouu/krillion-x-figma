@@ -9,6 +9,7 @@ import { FigButton } from '../../components/FigButton'
 import { FigPalAvatar } from '../../components/FigPalAvatar'
 import { Nametag } from '../../components/Nametag'
 import { ScoreCurve } from '../../components/ScoreCurve'
+import { SoundToggle } from '../../components/SoundToggle'
 import { Stamp } from '../../components/Stamp'
 import { LoadingScreen } from '../../components/StatusPanel'
 import { SURFACE_MS } from '../../features/dive/diveMotion'
@@ -78,6 +79,7 @@ function ResultsView({ data, surfacing }: { data: ResultsResponse; surfacing: bo
           <nav aria-label="Board navigation" className="flex flex-wrap items-center gap-2">
             <BoardLink to="/">Home</BoardLink>
             <BoardLink to="/leaderboard" live>Leaderboard</BoardLink>
+            <SoundToggle />
           </nav>
         </header>
 

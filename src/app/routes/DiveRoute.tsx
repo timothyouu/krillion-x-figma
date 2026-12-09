@@ -15,6 +15,7 @@ import { NoEchoMessage } from '../../components/NoEchoMessage'
 import { ProgressPips } from '../../components/ProgressPips'
 import { PromptCard } from '../../components/PromptCard'
 import { LandingAnnouncement, RevealCard } from '../../components/RevealCard'
+import { SoundToggle } from '../../components/SoundToggle'
 import { LoadingScreen } from '../../components/StatusPanel'
 import { useMediaQuery } from '../../components/useMediaQuery'
 import { DESCENT_MS, sinkDurationMs } from '../../features/dive/diveMotion'
@@ -25,6 +26,7 @@ import { useCountdown } from '../../features/dive/useCountdown'
 import { useDive } from '../../features/dive/useDive'
 import { useNoEchoErrand } from '../../features/dive/useRevealErrands'
 import { primeResults } from '../../features/results/useResults'
+import { useSoundCue } from '../../lib/sound'
 import { formatDepth } from '../../lib/tiers'
 import { loadResultsRoute } from './lazyRoutes'
 
@@ -52,6 +54,15 @@ function guessReaction(state: DiveState, noEchoByErrand: boolean): CursorReactio
   if (missId && !noEchoByErrand) return { id: missId, kind: 'no-echo', tier: 'no_echo' }
 }
 
+/** Sound cues read straight from dive state; each fires once per new key (see useSoundCue). */
+function useDiveSounds(state: DiveState) {
+  // The prompt text replaces "Panning…" when the round's answering phase begins.
+  useSoundCue(state.phase === 'answering' && state.prompt ? `prompt-${state.round}` : null, 'prompt')
+  useSoundCue(noEchoId(state), 'miss')
+  const { correction } = state
+  useSoundCue(correction ? `${state.round}-${state.attempt}-${correction.input}-${correction.suggestion}` : null, 'didYouMean')
+}
+
 /** A scored landing draws the blue depth measurement beside the ruler or under the HUD tag. */
 function measureCue(state: DiveState, fallMs: number): DepthMeasureCue | null {
   const { reveal } = state
@@ -70,6 +81,7 @@ export function DiveRoute() {
   useAnswerViewport(answerArea, state.phase === 'answering' || state.phase === 'checking')
   const lastReveal = state.phase === 'reveal' && (state.reveal?.finished || state.round >= state.roundCount)
   const noEchoByErrand = useNoEchoErrand(answerArea, noEchoId(state), state.round + state.attempt)
+  useDiveSounds(state)
 
   useLayoutEffect(() => {
     if (!outgoing) return
@@ -184,13 +196,16 @@ function Hud({ state, motionDuration, measure }: { state: DiveState; motionDurat
         {measure ? <DepthMeasure key={measure.id} variant="hud" depthPx={measure.depthPx} fallMs={measure.fallMs} /> : null}
       </span>
       <ProgressPips pips={state.pips} current={state.round} />
-      <Nametag>
-        <span className="font-mono tabular">
-          <DiveTotal value={state.score} format={String} duration={motionDuration} />
-          <span className="text-mute">/{state.maxScore}</span>
-        </span>
-        <span className="sr-only"> points</span>
-      </Nametag>
+      <span className="flex items-center gap-2">
+        <Nametag>
+          <span className="font-mono tabular">
+            <DiveTotal value={state.score} format={String} duration={motionDuration} />
+            <span className="text-mute">/{state.maxScore}</span>
+          </span>
+          <span className="sr-only"> points</span>
+        </Nametag>
+        <SoundToggle className="size-9! [@media(max-height:520px)]:size-8!" />
+      </span>
     </header>
   )
 }
